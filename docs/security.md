@@ -10,6 +10,12 @@ Credentials are available to the running application while it is unlocked. Disk 
 
 The optional Mac link helper stages only the profile name, R2 account ID and bucket in a user-only file until the next launch. r2Drive encrypts that reference in its vault and deletes the staging file. A separate rclone process reads your existing rclone configuration and serves that bucket read-only over a private Unix socket. Disconnecting releases that process. The existing rclone configuration remains subject to its own permissions. The link never goes into a share or web sync snapshot. Disconnecting does not revoke credentials or invalidate previously issued signed URLs.
 
+## Mac App Store transfers
+
+The running rclone helper cannot rely on the file permissions a user grants to r2Drive in the system picker. For local transfers the app uses temporary copies in its sandbox. These copies are outside the encrypted vault and can be as large as the transferred file or folder. For a download to a different volume, the app may also create a temporary folder beside the destination. The app removes temporary copies after a finished transfer. A crash or cleanup failure can leave temporary files behind.
+
+Downloads require a new destination. The app publishes the completed item with an exclusive rename. If the destination appears while a transfer is running or the filesystem does not support an exclusive rename, choose another destination. After a restart, select the file or folder again if its permission has expired. Remote-to-remote copies and the regular Finder edition do not use this staging process.
+
 ## Sharing
 
 Create a separate provider key with access only to the intended bucket and operations. Test it with a new connection. Use **Share connection**, save the encrypted file and deliver the passphrase separately. Import assigns a new local profile ID and requires the recipient to review the endpoint and test access. Never import untrusted profiles. An SFTP export can include the private key.

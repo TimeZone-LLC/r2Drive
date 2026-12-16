@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:r2drive_core/r2drive_core.dart';
 
+import 'edition.dart';
 import 'engine.dart';
+import 'store_transfer.dart';
 import 'vault.dart';
 
 enum Collision {
@@ -57,6 +60,12 @@ class Transfers extends ChangeNotifier {
     jobs = vault.loadJobs();
     final changed = <Json>[];
     for (final j in jobs) {
+      if (macStore && j['stage'] != null && !engine.resumed) {
+        final stage = StoreTransfer.resume(j)!;
+        unawaited(stage.discard(Map.of(j)));
+        j.remove('stage');
+        changed.add(j);
+      }
       if (!active(j)) continue;
       if (engine.resumed &&
           j['execution'] == engine.execution &&
@@ -66,7 +75,7 @@ class Transfers extends ChangeNotifier {
       }
       j['state'] = 'Interrupted';
       j['detail'] = 'Check the destination before retrying.';
-      changed.add(j);
+      if (!changed.contains(j)) changed.add(j);
     }
     if (changed.isNotEmpty) vault.updateJobs(changed);
   }
@@ -82,8 +91,13 @@ class Transfers extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool active(Json j) =>
-      ['Queued', 'Copying', 'Starting', 'Stopping'].contains(j['state']);
+  bool active(Json j) => [
+    'Queued',
+    'Copying',
+    'Starting',
+    'Saving',
+    'Stopping',
+  ].contains(j['state']);
   bool busy(Connection c) =>
       jobs.any((j) => active(j) && (j['from'] == c.id || j['to'] == c.id));
   Connection? find(String? id) =>
@@ -190,12 +204,16 @@ class Transfers extends ChangeNotifier {
     j['state'] = 'Starting';
     j['execution'] = engine.execution;
     j.remove('job');
+    final local =
+        macStore && Platform.isMacOS && (j['from'] == null || j['to'] == null);
+    final stage = local ? await StoreTransfer.create(j) : null;
     _save(j);
+    await stage?.prepare(j);
     j['job'] = await engine.transfer(
       find(j['from']),
-      j['source'],
+      j['from'] == null ? stage?.payload ?? j['source'] : j['source'],
       find(j['to']),
-      j['target'],
+      j['to'] == null ? stage?.payload ?? j['target'] : j['target'],
       move: j['move'],
       directory: j['directory'],
       replace: j['collision'] == 'replace',
@@ -213,6 +231,15 @@ class Transfers extends ChangeNotifier {
       );
     }
     if (state['finished'] == true) {
+      final stage = macStore ? StoreTransfer.resume(j) : null;
+      if (stage != null) {
+        if (state['success'] == true && j['to'] == null) {
+          j['state'] = 'Saving';
+          _save(j);
+          await stage.publish(j);
+        }
+        await stage.discard(j);
+      }
       j['state'] = state['success'] == true
           ? 'Complete'
           : j['state'] == 'Stopping'
@@ -254,7 +281,8 @@ class Transfers extends ChangeNotifier {
           }
           if (await _poll(j)) changed = true;
         } catch (e) {
-          if (j['state'] == 'Starting') {
+          if (j['state'] == 'Starting' || j['state'] == 'Saving') {
+            if (macStore) await StoreTransfer.resume(j)?.discard(j);
             j['state'] = 'Failed';
           } else if (e is EngineError || !engine.alive) {
             j['state'] = 'Interrupted';
@@ -266,6 +294,8 @@ class Transfers extends ChangeNotifier {
           }
           j['detail'] = e is EngineError
               ? e.message
+              : e is FileSystemException && macStore
+              ? 'Check free space and choose the local file or folder again.'
               : 'Check the connection and retry.';
           _save(j);
         }

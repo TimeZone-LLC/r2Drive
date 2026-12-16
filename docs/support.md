@@ -23,7 +23,7 @@ The Mac App Store edition browses files inside r2Drive and does not mount volume
 
 **Why won't a file preview?** Check read permissions and try a small file in a supported format. File size, format and codec restrictions apply. You can also download a trusted file and open it locally.
 
-**What if a transfer stops?** Check your network and available disk space. Inspect the destination before retrying from Transfers. Keep the original until you have verified the copy.
+**What if a transfer stops?** Check your network and free space on both your Mac and the destination. The Store edition uses temporary copies for local transfers. Select the file or folder again if permission expired after a restart. Inspect the destination before retrying from Transfers. Keep the original until you have verified the copy.
 
 **How do I share access safely?** Create a separate, limited credential at your provider and save it as its own drive. Choose **Share connection** on that drive. Send the encrypted file and passphrase through separate channels. The recipient can recover and use the credential independently. Revoke it at the provider to end access.
 

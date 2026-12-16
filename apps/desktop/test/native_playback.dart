@@ -1,4 +1,4 @@
-// Standalone macOS target used by tooling/check-playback.sh. Never opens a vault.
+// Standalone macOS target. Uses only disposable fixtures and an in-memory vault.
 import 'dart:async';
 import 'dart:io';
 
@@ -7,8 +7,11 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:r2drive/edition.dart';
 import 'package:r2drive/engine.dart';
+import 'package:r2drive/jobs.dart';
 import 'package:r2drive/preview.dart';
+import 'package:r2drive/vault.dart';
 import 'package:r2drive_core/r2drive_core.dart';
+import 'package:sodium/sodium_sumo.dart';
 import 'package:window_manager/window_manager.dart';
 
 Future<T> waitFor<T extends Widget>() async {
@@ -72,14 +75,15 @@ Future<void> main() async {
         ..writeAsStringSync('Store fixture');
       final copy = File('${local.path}/download.txt');
       final key = '${drive.id}.txt';
-      await checkTransfer(
-        engine,
-        await engine.transfer(null, sample.path, drive, key),
-      );
-      await checkTransfer(
-        engine,
-        await engine.transfer(drive, key, null, copy.path),
-      );
+      final vault = Vault.memory(await SodiumSumoInit.init());
+      final queue = Transfers(engine, vault, [drive], () {});
+      try {
+        await checkQueue(queue, TransferRequest(null, sample.path, drive, key));
+        await checkQueue(queue, TransferRequest(drive, key, null, copy.path));
+      } finally {
+        queue.dispose();
+        vault.close();
+      }
       if (copy.readAsStringSync() != sample.readAsStringSync()) {
         throw StateError('Downloaded content differs');
       }
@@ -194,4 +198,20 @@ Future<void> checkTransfer(Engine engine, int job) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   throw TimeoutException('Fixture transfer stalled');
+}
+
+Future<void> checkQueue(Transfers queue, TransferRequest request) async {
+  queue.enqueue([request]);
+  final job = queue.jobs.first;
+  for (var i = 0; i < 150; i++) {
+    await queue.tick();
+    if (!queue.active(job)) {
+      if (job['state'] != 'Complete' || job.containsKey('stage')) {
+        throw StateError('Store queue failed: ${job["detail"]}');
+      }
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  throw TimeoutException('Sandbox queue stalled');
 }

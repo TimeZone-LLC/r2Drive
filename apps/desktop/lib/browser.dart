@@ -1102,7 +1102,9 @@ extension _Browser on _HomeState {
                             icon(
                               Icons.close,
                               'Cancel',
-                              () => guard(() => queue.stop(j)),
+                              j['state'] == 'Queued' || j['state'] == 'Copying'
+                                  ? () => guard(() => queue.stop(j))
+                                  : null,
                             )
                           else if (j['state'] != 'Complete')
                             icon(

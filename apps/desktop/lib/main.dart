@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Provider;
@@ -69,6 +71,23 @@ const providers = {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isMacOS) {
+    LicenseRegistry.addLicense(() async* {
+      final resources = p.join(
+        p.dirname(p.dirname(Platform.resolvedExecutable)),
+        'Resources',
+      );
+      for (final (name, filename) in const [
+        ('r2Drive', 'LICENSE'),
+        ('Native media and PDF libraries', 'Native-Notices.txt'),
+      ]) {
+        final file = File(p.join(resources, filename));
+        if (await file.exists()) {
+          yield LicenseEntryWithLineBreaks([name], await file.readAsString());
+        }
+      }
+    });
+  }
   await windowManager.ensureInitialized();
   await windowManager.setMinimumSize(const Size(320, 320));
   final display =

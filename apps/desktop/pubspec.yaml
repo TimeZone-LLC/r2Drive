@@ -1,7 +1,7 @@
 name: r2drive
 description: "A desktop file manager for mounted cloud storage."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 0.4.0+7
+version: 0.4.0+8
 environment:
   sdk: ^3.13.7
 dependencies:
@@ -10,6 +10,7 @@ dependencies:
   flutter_secure_storage: ^10.3.4
   url_launcher: ^6.3.3
   file_selector: ^1.1.0
+  ffi: ^2.2.0
   desktop_drop: ^0.8.4
   path: ^1.9.1
   path_provider: ^2.1.6

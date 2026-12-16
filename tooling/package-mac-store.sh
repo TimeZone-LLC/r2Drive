@@ -42,6 +42,7 @@ else
 fi
 python3 tooling/bundle.py "$app/Contents/MacOS"
 cp LICENSE "$app/Contents/Resources/LICENSE"
+cp apps/desktop/macos/Native-Notices.txt "$app/Contents/Resources/"
 samples="$app/Contents/Resources/Sample Drive"
 mkdir "$samples"
 for name in 'Arpeggio.m4a' 'Color bars.mp4' 'Read me.txt' 'Sunset.jpg' 'Sunset.pdf'; do
