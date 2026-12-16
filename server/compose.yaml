@@ -1,0 +1,12 @@
+name: r2drive
+services:
+  r2drive:
+    image: ${R2DRIVE_IMAGE:-r2drive-r2drive:latest}
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    ports: ["127.0.0.1:8090:8090"]
+    volumes: ["vaults:/opt/pb_data"]
+volumes:
+  vaults: {}

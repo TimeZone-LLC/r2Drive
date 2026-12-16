@@ -1,0 +1,294 @@
+name: r2Drive
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      mounts:
+        type: boolean
+        default: false
+        description: "Exercise OS mounts with disposable files on hosted runners"
+
+permissions:
+  contents: read
+concurrency:
+  group: r2drive-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'workflow_dispatch' }}
+
+env:
+  FLUTTER_VERSION: '3.47.9'
+  DART_VERSION: '3.13.7'
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: info
+        run: |
+          set -eu
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then args=(--tag "$GITHUB_REF_NAME"); fi
+          version=$(python3 tooling/release.py version "${args[@]}")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: python3 -m unittest discover -s tooling -p 'test_*.py'
+      - run: shellcheck tooling/*.sh apps/web/build.sh
+
+  desktop:
+    needs: metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      R2DRIVE_CACHE: ${{ github.workspace }}/.r2cache
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          pub-cache: true
+          pub-cache-key: desktop-pub-${{ runner.os }}-${{ runner.arch }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('apps/desktop/pubspec.lock', 'packages/core/pubspec.yaml') }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .r2cache/rclone
+          key: rclone-${{ runner.os }}-${{ hashFiles('tooling/bundle.py') }}
+      - if: runner.os == 'macOS'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/macos/Podfile*') }}
+      - run: flutter pub get --enforce-lockfile
+        working-directory: apps/desktop
+      - run: flutter analyze --no-pub
+        working-directory: apps/desktop
+      - run: flutter test --no-pub
+        working-directory: apps/desktop
+      - name: Package universal Mac app and verify storage
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          tooling/package-macos.sh
+          export PATH="$PWD/dist/r2Drive.app/Contents/MacOS:$PATH"
+          cd apps/desktop
+          R2DRIVE_MULTIPART_TEST=1 dart test/engine_smoke.dart
+          dart test/sftp_smoke.dart
+          dart test/linked_smoke.dart
+          dart test/recovery_smoke.dart
+          R2DRIVE_TEST_ENGINE=1 flutter test --no-pub test/queue_test.dart
+          dart test/relaunch_smoke.dart
+      - name: Verify macOS mounts
+        if: runner.os == 'macOS' && inputs.mounts
+        shell: bash
+        run: |
+          export PATH="$PWD/dist/r2Drive.app/Contents/MacOS:$PATH"
+          cd apps/desktop
+          export R2DRIVE_MOUNT_TEST=1
+          dart test/engine_smoke.dart
+          dart test/sftp_smoke.dart
+          dart test/linked_smoke.dart
+          dart test/relaunch_smoke.dart
+      - name: Package Windows x64 and verify storage
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./tooling/package-windows.ps1
+          $env:PATH = "$PWD/apps/desktop/build/windows/x64/runner/Release;$env:PATH"
+          Set-Location apps/desktop
+          dart test/engine_smoke.dart
+          if ($LASTEXITCODE) { throw "Engine test failed" }
+          $env:R2DRIVE_TEST_ENGINE = '1'
+          flutter test --no-pub test/queue_test.dart
+      - name: Verify Windows mounts
+        if: runner.os == 'Windows' && inputs.mounts
+        shell: pwsh
+        run: |
+          choco install winfsp -y --no-progress
+          if ($LASTEXITCODE) { throw "Driver installation failed" }
+          $env:PATH = "$PWD/apps/desktop/build/windows/x64/runner/Release;$env:PATH"
+          Set-Location apps/desktop
+          $env:R2DRIVE_MOUNT_TEST = '1'
+          dart test/engine_smoke.dart
+      - run: git diff --exit-code -- apps/desktop/pubspec.lock
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: package-${{ runner.os }}
+          path: dist/*.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  web:
+    needs: metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: ${{ env.DART_VERSION }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.pub-cache
+          key: web-pub-${{ runner.os }}-${{ env.DART_VERSION }}-${{ hashFiles('apps/web/pubspec.lock', 'packages/core/pubspec.yaml') }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: apps/web/build.sh
+      - run: dart analyze
+        working-directory: apps/web
+      - name: Check shared code and generated palettes
+        run: |
+          (cd packages/core && dart pub get --enforce-lockfile && dart analyze)
+          (cd apps/web && dart tool/palettes.dart)
+          dart format packages/core/lib/palettes.dart
+          git diff --exit-code -- packages/core/lib/palettes.dart apps/web/pubspec.lock
+      - run: python3 tooling/release.py web
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: package-web
+          path: dist/r2Drive-web.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  server:
+    needs: [metadata, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      IMAGE: r2drive-server:${{ needs.metadata.outputs.version }}-${{ matrix.arch }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: package-web
+      - name: Verify and extract the release kit
+        run: |
+          sha256sum -c r2Drive-web.zip.sha256
+          unzip -q r2Drive-web.zip -d kit
+          docker compose -f kit/server/compose.yaml config --quiet
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: kit
+          file: kit/server/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.IMAGE }}
+          load: true
+          cache-from: type=gha,scope=r2drive-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=r2drive-${{ matrix.arch }}
+      - name: Verify image and extract test runtime
+        run: |
+          test "$(docker image inspect --format '{{.Architecture}}' "$IMAGE")" = "$ARCH"
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = "65532:65532"
+          id=$(docker create --platform "linux/$ARCH" "$IMAGE")
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/opt/pb_public" apps/web/build
+          diff -rq apps/web/build kit/apps/web/build
+          docker cp "$id:/opt/pocketbase" "$RUNNER_TEMP/pocketbase"
+          chmod +x "$RUNNER_TEMP/pocketbase"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - if: matrix.arch == 'amd64'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tooling/web-test-requirements.txt
+      - if: matrix.arch == 'amd64'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-ubuntu24-${{ runner.arch }}-${{ hashFiles('tooling/web-test-requirements.txt') }}
+      - name: Test packaged browser against disposable storage
+        if: matrix.arch == 'amd64'
+        run: |
+          python -m pip install -r tooling/web-test-requirements.txt
+          python -m playwright install --with-deps chromium
+          python tooling/check_web.py
+      - name: Save offline image
+        run: |
+          mkdir dist
+          cd dist
+          file="r2Drive-server-linux-$ARCH.tar.gz"
+          docker save "$IMAGE" | gzip -1 > "$file"
+          sha256sum "$file" > "$file.sha256"
+        shell: bash
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: package-linux-${{ matrix.arch }}
+          path: dist/*.tar.gz*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  assemble:
+    needs: [metadata, desktop, server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: artifacts
+      - run: python3 tooling/release.py assemble --out release
+      - run: cd release && sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: r2Drive-${{ needs.metadata.outputs.version }}
+          path: release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [metadata, assemble]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: r2Drive-${{ needs.metadata.outputs.version }}
+          path: release
+      - name: Draft a prerelease for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease \
+            --title "r2Drive $GITHUB_REF_NAME" \
+            --notes "Developer preview from $GITHUB_SHA. The macOS app is ad-hoc signed. Windows x64 is unsigned and requires WinFsp for mounts. Linux archives contain the web server. See docs/releases.md for verification and setup." \
+            ./*.zip ./*.tar.gz SHA256SUMS

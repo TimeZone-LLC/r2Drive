@@ -1,0 +1,8 @@
+**
+!server
+!server/pb_migrations
+!server/pb_migrations/**
+!apps
+!apps/web
+!apps/web/build
+!apps/web/build/**

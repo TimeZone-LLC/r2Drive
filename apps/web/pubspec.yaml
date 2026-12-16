@@ -1,0 +1,34 @@
+name: r2drive_web
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  r2drive_core:
+    path: ../../packages/core
+  jaspr: ^0.23.1
+  web: ^1.1.1
+  arcane_jaspr: any
+  arcane_jaspr_shadcn: any
+  arcane_jaspr_win95: any
+  arcane_jaspr_neubrutalism: any
+dependency_overrides:
+  arcane_jaspr:
+    git:
+      url: https://github.com/TimeZone-LLC/arcane_jaspr.git
+      ref: 12d250c4c8d6fa1040eaf6a95f38917be572631c
+      path: .
+  arcane_jaspr_shadcn:
+    git:
+      url: https://github.com/TimeZone-LLC/arcane_jaspr.git
+      ref: 12d250c4c8d6fa1040eaf6a95f38917be572631c
+      path: packages/arcane_jaspr_shadcn
+  arcane_jaspr_win95:
+    git:
+      url: https://github.com/TimeZone-LLC/arcane_jaspr.git
+      ref: 12d250c4c8d6fa1040eaf6a95f38917be572631c
+      path: packages/arcane_jaspr_win95
+  arcane_jaspr_neubrutalism:
+    git:
+      url: https://github.com/TimeZone-LLC/arcane_jaspr.git
+      ref: 12d250c4c8d6fa1040eaf6a95f38917be572631c
+      path: packages/arcane_jaspr_neubrutalism

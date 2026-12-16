@@ -1,0 +1,50 @@
+name: r2drive
+description: "A desktop file manager for mounted cloud storage."
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+version: 0.4.0+5
+environment:
+  sdk: ^3.13.7
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^10.3.4
+  url_launcher: ^6.3.3
+  file_selector: ^1.1.0
+  desktop_drop: ^0.8.4
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  package_info_plus: ^9.0.1
+  r2drive_core:
+    path: ../../packages/core
+  sodium: ^4.1.2
+  window_manager: 0.5.1
+  tray_manager: 0.5.2
+  launch_at_startup: 0.5.1
+  sqlite3: ^3.9.3
+  flutter_riverpod: ^3.5.0
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
+  pdfrx: ^3.0.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  config:
+    enable-swift-package-manager: false
+  uses-material-design: true
+  assets:
+    - assets/drive.png
+    - assets/drive.ico
+    - assets/bangers-OFL.txt
+    - assets/comicneue-OFL.txt
+  fonts:
+    - family: Bangers
+      fonts:
+        - asset: assets/Bangers-Regular.ttf
+    - family: Comic Neue
+      fonts:
+        - asset: assets/ComicNeue-Regular.ttf
+        - asset: assets/ComicNeue-Bold.ttf
+          weight: 700

@@ -1,0 +1,13 @@
+.dart_tool/
+build/
+node_modules/
+.DS_Store
+.idea/
+*.iml
+*.log
+.env
+pb_data/
+dist/
+apps/web/web/cloud.js
+__pycache__/
+.r2cache/

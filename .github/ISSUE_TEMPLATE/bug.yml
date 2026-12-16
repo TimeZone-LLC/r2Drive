@@ -1,0 +1,45 @@
+name: Report a problem
+description: Report a reproducible desktop or browser issue with sample data.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report may be public. Use disposable files and replace identifying details.
+        Leave out passwords, keys, account IDs, bucket names, file paths, signed links, vault exports and raw logs.
+        If pending uploads are at risk, preserve the cache and avoid further writes.
+  - type: textarea
+    id: version
+    attributes:
+      label: App and platform
+      description: On desktop, review the text from Settings → About r2Drive → Copy details. On web, include browser, OS and release version.
+    validations:
+      required: true
+  - type: dropdown
+    id: operation
+    attributes:
+      label: Affected feature
+      options:
+        - Installation or update
+        - Connections and sharing
+        - Browsing and previews
+        - Transfers or recovery
+        - Finder mount
+        - Explorer mount
+        - Web companion and sync
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce with sample files
+      description: Include the provider type, read-only setting and mount driver if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened and what you expected
+      description: Include a redacted error message if available. Mention any pending writes or data loss.
+    validations:
+      required: true
