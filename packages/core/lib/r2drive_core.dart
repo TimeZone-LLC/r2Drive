@@ -39,7 +39,7 @@ String selectedPalette(Style style, String? requested) {
   return options.containsKey(requested) ? requested! : options.keys.first;
 }
 
-enum Provider { r2, aws, s3, sftp }
+enum Provider { r2, aws, s3, sftp, sample }
 
 String newId() =>
     base64Url.encode(List.generate(18, (_) => Random.secure().nextInt(256)));
@@ -65,6 +65,25 @@ String relative(String path) =>
     path.isEmpty ? '' : path.split('/').map(component).join('/');
 
 class Connection {
+  // Only the app may construct this local drive. It has no external endpoint.
+  static const sampleId = 'offline_sample_drive_001';
+  bool get sample => provider == Provider.sample;
+  bool get shareable => !linked && !sample;
+  const Connection.sample()
+    : id = sampleId,
+      name = 'Sample drive',
+      provider = Provider.sample,
+      host = '',
+      bucket = '',
+      access = '',
+      secret = '',
+      region = '',
+      token = '',
+      hostKey = '',
+      port = 0,
+      readOnly = true,
+      localProfile = '',
+      sshKey = '';
   final String id, name, host, bucket, access, secret, region, token, hostKey;
   final int port;
   final Provider provider;
@@ -96,6 +115,9 @@ class Connection {
     this.localProfile = '',
   }) {
     component(name);
+    if (sample || id == sampleId) {
+      throw const FormatException('The sample drive cannot be imported.');
+    }
     if (linked &&
         (provider != Provider.r2 ||
             !readOnly ||
@@ -160,22 +182,26 @@ class Connection {
       }
     }
   }
-  Json get json => {
-    'id': id,
-    'provider': provider.name,
-    'name': name,
-    'host': host,
-    'bucket': bucket,
-    'access': access,
-    'secret': secret,
-    'region': region,
-    'token': token,
-    'hostKey': hostKey,
-    'sshKey': sshKey,
-    'port': port,
-    'readOnly': readOnly,
-    if (linked) 'localProfile': localProfile,
-  };
+  Json get json {
+    if (sample) throw StateError('The sample drive cannot be exported.');
+    return {
+      'id': id,
+      'provider': provider.name,
+      'name': name,
+      'host': host,
+      'bucket': bucket,
+      'access': access,
+      'secret': secret,
+      'region': region,
+      'token': token,
+      'hostKey': hostKey,
+      'sshKey': sshKey,
+      'port': port,
+      'readOnly': readOnly,
+      if (linked) 'localProfile': localProfile,
+    };
+  }
+
   factory Connection.from(Json data, {bool imported = false}) => Connection(
     id: imported ? newId() : data['id'],
     provider: Provider.values.byName(data['provider']),

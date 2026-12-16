@@ -1,0 +1,5 @@
+Welcome to the r2Drive sample folder.
+
+Select Sunset.jpg to preview an image. Play Arpeggio.m4a or Color bars.mp4, pause, and seek to a different time. Try both list and grid views, then disconnect and reconnect the drive.
+
+All files in this folder are synthetic samples for testing.

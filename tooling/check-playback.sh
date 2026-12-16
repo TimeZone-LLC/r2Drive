@@ -41,6 +41,7 @@ PY
     --dart-define=R2DRIVE_MAC_STORE=true --dart-define=FIXTURE_PORT="$port"
   app="$work/Smoke.app"
   ditto "$products/Release/r2drive.app" "$app"
+  ditto apps/desktop/samples "$app/Contents/Resources/Sample Drive"
   plutil -replace CFBundleIdentifier -string art.arcane.r2drive.sandboxcheck "$app/Contents/Info.plist"
   python3 tooling/bundle.py "$app/Contents/MacOS"
   runner=apps/desktop/macos/Runner

@@ -42,6 +42,12 @@ else
 fi
 python3 tooling/bundle.py "$app/Contents/MacOS"
 cp LICENSE "$app/Contents/Resources/LICENSE"
+samples="$app/Contents/Resources/Sample Drive"
+mkdir "$samples"
+for name in 'Arpeggio.m4a' 'Color bars.mp4' 'Read me.txt' 'Sunset.jpg' 'Sunset.pdf'; do
+  test ! -L "apps/desktop/samples/$name"
+  cp "apps/desktop/samples/$name" "$samples/"
+done
 info="$app/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string art.arcane.r2drive "$info"
 # Flutter expands the marketing version to 1.0.0. Match the App Store record.

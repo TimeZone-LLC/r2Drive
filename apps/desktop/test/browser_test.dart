@@ -59,6 +59,74 @@ class LargeFolder extends Fixture {
 }
 
 void main() {
+  test(
+    'The built-in sample cannot be imported, exported or modified',
+    () async {
+      const sample = Connection.sample();
+      final engine = Fixture();
+      expect(sample.id, hasLength(24));
+      expect(sample.shareable, isFalse);
+      expect(() => sample.json, throwsStateError);
+      expect(() => engine.writable(sample), throwsA(isA<EngineError>()));
+      await expectLater(
+        engine.link(sample, 'Read me.txt'),
+        throwsA(isA<EngineError>()),
+      );
+      final data = Connection(
+        id: newId(),
+        provider: Provider.aws,
+        name: 'Test',
+        host: '',
+        bucket: 'bucket',
+        access: 'test',
+        secret: 'test',
+      ).json;
+      expect(
+        () => Connection.from({...data, 'provider': 'sample'}, imported: true),
+        throwsFormatException,
+      );
+      expect(
+        () => Connection.from({...data, 'id': sample.id}),
+        throwsFormatException,
+      );
+    },
+  );
+  if (macStore) {
+    testWidgets(
+      'Offline sample supports reconnect without saving a connection',
+      (tester) async {
+        tester.view.physicalSize = const Size(1120, 740);
+        tester.view.devicePixelRatio = 1;
+        final vault = MemoryVault();
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: Style.shad.theme(Brightness.dark),
+              home: Home(services: (vault, Fixture())),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Open sample drive'));
+        await tester.pumpAndSettle();
+        expect(find.text('test.txt'), findsOneWidget);
+        expect(find.byTooltip('Share connection'), findsNothing);
+        await tester.tap(find.text('Disconnect'));
+        await tester.pumpAndSettle();
+        expect(find.text('Drive disconnected'), findsOneWidget);
+        expect(vault.read('connections'), isEmpty);
+        await tester.tap(find.text('Connect'));
+        await tester.pumpAndSettle();
+        expect(find.text('test.txt'), findsOneWidget);
+        await tester.tap(find.byTooltip('Drive options'));
+        await tester.pumpAndSettle();
+        expect(find.text('Close sample drive'), findsOneWidget);
+        expect(find.text('Share connection'), findsNothing);
+        expect(vault.read('connections'), isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   if (macStore || Platform.isMacOS) {
     testWidgets('Privacy and support are accessible before adding a drive', (
       tester,

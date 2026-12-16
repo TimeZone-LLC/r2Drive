@@ -29,6 +29,12 @@ To run the same validation from Terminal, use `sh tooling/validate-mac-store.sh 
 
 Before distribution, exercise Keychain storage, restart and recovery, user-selected uploads and downloads, SFTP and playback on a clean Mac with disposable data. Confirm the helper can access selected files inside the sandbox. Review bundled licenses and encryption disclosures. Check the icon after the build has processed in App Store Connect. Keep the version on manual release until approval.
 
+### Test without a storage account
+
+In the packaged Store app, choose **Open sample drive** on the welcome screen or under **Add drive**. Five files ship in the signed app resources. They support browsing, filtering, previews, disconnecting, reconnecting and downloading. The sample is read-only and has no credentials. It never enters the saved connection list or sync. **Close sample drive** removes it from the sidebar for this session.
+
+The Store packaging script copies the contents of `apps/desktop/samples` into the app. A plain Flutter build with a compile flag alone omits those resources. Keep the sample folder limited to unlinked, redistributable files. Review changes to these files before packaging.
+
 ### Recreate the Store artwork on macOS
 
 Run the following from the project root after installing the desktop dependencies. The artwork scripts use Avenir Next and Georgia from macOS. The gallery uses local fixture connections, a generated illustration and the Store UI. No cloud accounts are needed.
@@ -70,7 +76,7 @@ The workflow lives in `.github/workflows/check.yml`. It runs after these files a
 1. A branch push, pull request or manual run validates the version, packaging tests and shell scripts. Native hosted runners build Mac and Windows releases. Ubuntu builds the browser assets, then builds two server images **from the packaged web kit**. The x64 job runs Chromium against the packaged assets with disposable storage.
 2. Under **Actions → r2Drive → Run workflow**, enable **mounts** for the extra driver tests. These use temporary data and may require OS capabilities unavailable on hosted runners. Always run the interactive checks below before public distribution.
 3. Download the individual `package-*` artifacts or the combined `r2Drive-<version>` artifact. The combined job verifies every digest, ZIP structure and image platform. Workflow artifacts are kept for 14 days, subject to repository policy.
-4. To prepare a release, update the app version and increment the build number in `apps/desktop/pubspec.yaml`, update documentation, and review a successful run on that commit. A pushed tag such as `v0.4.0` must match `0.4.0+6` without the build number. A matching tag push builds the full set and creates a **draft prerelease**. Manual runs and branch pushes cannot publish. The draft job alone has repository write access. It uses GitHub's job token and uploads the verified assets without checking out app code. No store uploads or registry pushes occur.
+4. To prepare a release, update the app version and increment the build number in `apps/desktop/pubspec.yaml`, update documentation, and review a successful run on that commit. A pushed tag such as `v0.4.0` must match `0.4.0+7` without the build number. A matching tag push builds the full set and creates a **draft prerelease**. Manual runs and branch pushes cannot publish. The draft job alone has repository write access. It uses GitHub's job token and uploads the verified assets without checking out app code. No store uploads or registry pushes occur.
 5. Check the draft before publishing manually. A repeat tag job will not replace an existing release. If creation was interrupted, inspect the draft and its attachments before retrying. Never move a published version tag to a different commit.
 
 Protect release tags and restrict who can change workflows. A GitHub organization may need to allow the listed actions and release creation. No signing keys or cloud provider credentials are needed for these preview builds.

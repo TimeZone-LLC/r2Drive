@@ -192,7 +192,18 @@ class Engine {
     return name.indexOf('-') == name.length - 1 ? '${name}x' : name;
   }
 
-  String fs(Connection c) => '${remote(c)}:${c.linked ? "" : c.bucket}';
+  String fs(Connection c) {
+    if (c.sample) {
+      if (!macStore) throw EngineError('Sample files are not bundled.');
+      return p.join(
+        p.dirname(p.dirname(Platform.resolvedExecutable)),
+        'Resources',
+        'Sample Drive',
+      );
+    }
+    return '${remote(c)}:${c.linked ? "" : c.bucket}';
+  }
+
   Future<void> connect(Connection c) async {
     if (macStore && c.linked) {
       throw EngineError('Add a bucket directly in the Mac App Store edition.');
@@ -200,7 +211,7 @@ class Engine {
     if (disconnected.contains(c.id)) {
       throw EngineError('Connect this drive first.');
     }
-    if (configured.contains(c.id)) return;
+    if (c.sample || configured.contains(c.id)) return;
     final params = <String, String>{};
     if (c.linked) {
       params.addAll(await _openProfile(c));
@@ -298,10 +309,15 @@ class Engine {
     await call('operations/$action', {'fs': fs(c), 'remote': relative(path)});
   }
 
-  Future<String> link(Connection c, String path) async => (await call(
-    'operations/publiclink',
-    {'fs': fs(c), 'remote': relative(path), 'expire': '1h'},
-  ))['url'];
+  Future<String> link(Connection c, String path) async {
+    if (c.sample) throw EngineError('Sample files have no public links.');
+    return (await call('operations/publiclink', {
+      'fs': fs(c),
+      'remote': relative(path),
+      'expire': '1h',
+    }))['url'];
+  }
+
   Future<int> transfer(
     Connection? from,
     String source,

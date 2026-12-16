@@ -166,7 +166,7 @@ Future<List<Connection>> syncVault(
       }
     }
     if (publish) {
-      for (final c in drives.where((d) => !d.ssh && !d.linked)) {
+      for (final c in drives.where((d) => !d.ssh && d.shareable)) {
         if (entries.containsKey(c.id) &&
             jsonEncode(entries[c.id]!.json) != jsonEncode(c.json)) {
           throw const FormatException(

@@ -23,6 +23,7 @@ extension _Workspace on _HomeState {
       Provider.aws => (Icons.inventory_2_rounded, const Color(0xffbd7407)),
       Provider.s3 => (Icons.storage_rounded, const Color(0xff357ec4)),
       Provider.sftp => (Icons.terminal_rounded, const Color(0xff148c77)),
+      Provider.sample => (Icons.photo_library_rounded, const Color(0xffaa5624)),
     };
     return Container(
       width: size,
@@ -77,8 +78,11 @@ extension _Workspace on _HomeState {
     if (!macStore && !offline(c))
       engine.mounts.containsKey(c.id) ? 'Eject' : 'Mount': () =>
           activateMount(c),
-    if (!c.linked) 'Share connection': () => share(c),
-    'Remove drive': () => forget(c),
+    if (c.shareable) 'Share connection': () => share(c),
+    if (c.sample)
+      'Close sample drive': () => forget(c)
+    else
+      'Remove drive': () => forget(c),
   };
   Widget driveRow(Connection c) {
     final mounted = engine.mounts.containsKey(c.id);
@@ -396,7 +400,10 @@ extension _Workspace on _HomeState {
     final pending = changing.contains(c.id);
     final retro = style == Style.retro;
     final sub = [
-      if (c.name != providers[c.provider]!.$1) providers[c.provider]!.$1,
+      if (c.sample)
+        'On this Mac'
+      else if (c.name != providers[c.provider]!.$1)
+        providers[c.provider]!.$1,
       if (c.bucket.isNotEmpty) c.bucket,
       if (c.linked) 'Local profile',
       if (c.readOnly) 'Read only',
@@ -466,7 +473,7 @@ extension _Workspace on _HomeState {
                 icon: const Icon(Icons.power_settings_new_rounded, size: 17),
                 label: Text(pending ? 'Disconnecting…' : 'Disconnect'),
               ),
-            if (!c.linked) ...[
+            if (c.shareable) ...[
               const SizedBox(width: 6),
               icon(Icons.ios_share, 'Share connection', () => share(c)),
             ],
@@ -518,6 +525,19 @@ extension _Workspace on _HomeState {
               'Choose a storage service to browse files on this computer.',
               style: secondary.copyWith(fontSize: 14),
             ),
+            if (macStore) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: openSample,
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                label: const Text('Open sample drive'),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Explore five files offline. No account needed.',
+                style: secondary,
+              ),
+            ],
             const SizedBox(height: 23),
             for (final e in providers.entries) ...[
               InkWell(

@@ -2,6 +2,10 @@
 
 For help with r2Drive or a privacy request, email Arcane Arts Inc. at [support@arcane.art](mailto:support@arcane.art).
 
+## Try r2Drive offline
+
+In the Mac App Store edition, choose **Open sample drive** on the welcome screen or in **Add drive**. Click a sample to preview it or download a copy. The read-only sample drive works without a storage account. Close it from the drive menu and reopen it anytime.
+
 ## Connect your first drive
 
 1. Select **Add drive** and choose Cloudflare R2, Amazon S3, an S3-compatible service or SFTP.

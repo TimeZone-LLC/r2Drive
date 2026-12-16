@@ -32,6 +32,7 @@ extension _Browser on _HomeState {
         : child,
   );
   Map<String, VoidCallback> get addMenu => {
+    if (macStore) 'Open sample drive': openSample,
     for (final e in providers.entries) e.value.$1: () => add(e.key),
     'Import .r2drive': importFile,
   };
@@ -560,7 +561,7 @@ extension _Browser on _HomeState {
       if (selected.length == 1) ...[
         'Details',
         if (editable) ...['Duplicate', 'Rename'],
-        if (!current!.ssh && !current!.linked && !selected.first['IsDir'])
+        if (!current!.ssh && current!.shareable && !selected.first['IsDir'])
           'Link',
       ],
       if (editable) 'Delete',

@@ -88,64 +88,88 @@ Future<void> main() async {
       await engine.connect(drive);
       stdout.writeln('Sandbox transfer and reconnection passed');
     }
-    final items = await engine.list(drive, '');
-    for (final name in ['photo.png', 'clip.wav', 'clip.mp4']) {
-      final item = items.firstWhere((e) => e['Name'] == name);
-      runApp(
-        MaterialApp(
-          home: Scaffold(
-            body: Preview(
-              key: ValueKey(name),
-              engine: engine,
-              drive: drive,
-              rows: items,
-              initial: item,
-              onChanged: (_) {},
-              onDownload: (_) {},
+    for (final source in [drive, if (macStore) const Connection.sample()]) {
+      final items = await engine.list(source, '');
+      if (source.sample) {
+        if (items.length != 5) throw StateError('Sample files are missing');
+        for (final name in ['Read me.txt', 'Sunset.pdf']) {
+          final bytes = await chunk(engine, source, name, 0, 8);
+          if (!String.fromCharCodes(bytes)
+              .startsWith(name.endsWith('pdf') ? '%PDF' : 'Welcome')) {
+            throw StateError('Unreadable sample $name');
+          }
+        }
+        final output = File('${local!.path}/sample.txt');
+        await checkTransfer(
+          engine,
+          await engine.transfer(source, 'Read me.txt', null, output.path),
+        );
+        if (!output.readAsStringSync().startsWith('Welcome')) {
+          throw StateError('Sample download failed');
+        }
+        stdout.writeln('Offline text, PDF and sample download passed');
+      }
+      for (final name
+          in source.sample
+              ? ['Sunset.jpg', 'Arpeggio.m4a', 'Color bars.mp4']
+              : ['photo.png', 'clip.wav', 'clip.mp4']) {
+        final item = items.firstWhere((e) => e['Name'] == name);
+        runApp(
+          MaterialApp(
+            home: Scaffold(
+              body: Preview(
+                key: ValueKey(name),
+                engine: engine,
+                drive: source,
+                rows: items,
+                initial: item,
+                onChanged: (_) {},
+                onDownload: (_) {},
+              ),
             ),
           ),
-        ),
-      );
-      if (name.endsWith('.png')) {
-        final image = await waitFor<Image>();
-        final frame = Completer<void>();
-        final stream = image.image.resolve(ImageConfiguration.empty);
-        final listener = ImageStreamListener((info, _) {
-          frame.complete();
-          info.dispose();
-        }, onError: (error, stack) => frame.completeError(error));
-        stream.addListener(listener);
-        await frame.future.timeout(const Duration(seconds: 10));
-        stream.removeListener(listener);
-        stdout.writeln('PNG decoded');
-        continue;
-      }
-      late final Player player;
-      if (name.endsWith('wav')) {
-        player = (await waitFor<AudioControls>()).player;
-      } else {
-        final video = await waitFor<Video>();
-        await video.controller.waitUntilFirstFrameRendered.timeout(
-          const Duration(seconds: 12),
         );
-        player = video.controller.player;
-      }
-      const limit = Duration(seconds: 10);
-      if (player.state.position.inMilliseconds < 200) {
+        if (name.endsWith('.png') || name.endsWith('.jpg')) {
+          final image = await waitFor<Image>();
+          final frame = Completer<void>();
+          final stream = image.image.resolve(ImageConfiguration.empty);
+          final listener = ImageStreamListener((info, _) {
+            frame.complete();
+            info.dispose();
+          }, onError: (error, stack) => frame.completeError(error));
+          stream.addListener(listener);
+          await frame.future.timeout(const Duration(seconds: 10));
+          stream.removeListener(listener);
+          stdout.writeln('$name decoded');
+          continue;
+        }
+        late final Player player;
+        if (name.endsWith('wav') || name.endsWith('m4a')) {
+          player = (await waitFor<AudioControls>()).player;
+        } else {
+          final video = await waitFor<Video>();
+          await video.controller.waitUntilFirstFrameRendered.timeout(
+            const Duration(seconds: 12),
+          );
+          player = video.controller.player;
+        }
+        const limit = Duration(seconds: 10);
+        if (player.state.position.inMilliseconds < 200) {
+          await player.stream.position
+              .firstWhere((pos) => pos.inMilliseconds >= 200)
+              .timeout(limit);
+        }
+        await player.pause();
+        await player.seek(const Duration(seconds: 8));
+        await player.play();
         await player.stream.position
-            .firstWhere((pos) => pos.inMilliseconds >= 200)
+            .firstWhere((pos) => pos.inSeconds >= 8)
             .timeout(limit);
+        stdout.writeln('$name playback, pause, seek and resume passed');
+        runApp(const SizedBox());
+        await WidgetsBinding.instance.endOfFrame;
+        await Future<void>.delayed(const Duration(milliseconds: 350));
       }
-      await player.pause();
-      await player.seek(const Duration(seconds: 8));
-      await player.play();
-      await player.stream.position
-          .firstWhere((pos) => pos.inSeconds >= 8)
-          .timeout(limit);
-      stdout.writeln('$name playback, pause, seek and resume passed');
-      runApp(const SizedBox());
-      await WidgetsBinding.instance.endOfFrame;
-      await Future<void>.delayed(const Duration(milliseconds: 350));
     }
     success = !renderError;
   } catch (e, trace) {

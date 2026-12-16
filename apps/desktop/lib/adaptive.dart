@@ -313,7 +313,10 @@ extension _Adaptive on _HomeState {
             ] else
               detail('Contents', '${visible.length} items'),
             detail('Path', '/${row?["Path"] ?? path}'),
-            detail('Storage', providers[c.provider]!.$1),
+            detail(
+              'Storage',
+              c.sample ? 'On this Mac' : providers[c.provider]!.$1,
+            ),
             if (c.bucket.isNotEmpty) detail('Bucket', c.bucket),
             detail('Access', c.readOnly ? 'Read only' : 'Read and write'),
             if (mountedDrive) detail('Volume', volumeSummary(c)),

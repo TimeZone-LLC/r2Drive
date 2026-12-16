@@ -418,7 +418,10 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
   });
   void persist() {
     settings['disconnected'] = engine.disconnected.toList();
-    vault.save('connections', drives.map((c) => c.json).toList());
+    vault.save('connections', [
+      for (final c in drives)
+        if (!c.sample) c.json,
+    ]);
     vault.save('settings', settings);
     vault.save('bookmarks', bookmarks);
     repaint();
@@ -573,6 +576,14 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
     final options = await mountSettings(context, c, settings[c.id] ?? {});
     if (options != null) await mount(c, options);
   });
+  void openSample() {
+    if (!macStore) return;
+    const sample = Connection.sample();
+    if (!drives.contains(sample)) drives.add(sample);
+    engine.disconnected.remove(sample.id);
+    open(sample);
+  }
+
   void add(Provider provider, {Connection? imported}) => guard(() async {
     final c = await showDialog<Connection>(
       context: context,
@@ -586,7 +597,7 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
     }
   });
   void share(Connection c) => guard(() async {
-    if (c.linked) throw EngineError('Linked profiles stay on this Mac.');
+    if (!c.shareable) throw EngineError('This drive stays on this Mac.');
     if (!await confirm(
           context,
           'Share ${c.name}?',
@@ -634,8 +645,10 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
     if (!await confirm(
       context,
       'Remove ${c.name}?',
-      'This removes local credentials. Remote files are untouched.',
-      'Remove',
+      c.sample
+          ? 'Reopen it anytime from Add drive.'
+          : 'This removes local credentials. Remote files are untouched.',
+      c.sample ? 'Close' : 'Remove',
     )) {
       return;
     }
