@@ -287,6 +287,32 @@ class _ConnectDialogState extends State<ConnectDialog> {
   }
 }
 
+class DriveLetterPicker extends StatelessWidget {
+  const DriveLetterPicker({
+    super.key,
+    required this.available,
+    required this.letter,
+    required this.onChanged,
+  });
+
+  final List<String> available;
+  final String? letter;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    initialValue: letter,
+    isExpanded: true,
+    decoration: const InputDecoration(labelText: 'Drive letter'),
+    hint: const Text('No free drive letters', overflow: TextOverflow.ellipsis),
+    items: [
+      for (final entry in available)
+        DropdownMenuItem(value: entry, child: Text(entry)),
+    ],
+    onChanged: available.isEmpty ? null : onChanged,
+  );
+}
+
 Future<Json?> mountSettings(
   BuildContext context,
   Connection c,
@@ -346,16 +372,9 @@ Future<Json?> mountSettings(
                   ),
                 ),
               if (Platform.isWindows)
-                DropdownButtonFormField<String>(
-                  initialValue: letter,
-                  decoration: const InputDecoration(
-                    labelText: 'Available drive letters',
-                  ),
-                  hint: const Text('No free drive letters'),
-                  items: [
-                    for (final entry in available)
-                      DropdownMenuItem(value: entry, child: Text(entry)),
-                  ],
+                DriveLetterPicker(
+                  available: available,
+                  letter: letter,
                   onChanged: (v) => update(() => letter = v),
                 ),
               if (Platform.isMacOS && !webdav)

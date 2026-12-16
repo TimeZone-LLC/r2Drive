@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Provider;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:r2drive/dialogs.dart';
 import 'package:r2drive/main.dart';
 import 'package:r2drive/theme.dart';
 import 'package:r2drive_core/r2drive_core.dart';
@@ -48,6 +49,44 @@ class TransferVault extends MemoryVault {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFonts);
+  testWidgets('Drive letter picker fits the narrow Windows mount dialog', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = sizes.first;
+    for (final style in Style.values) {
+      for (final letters in [
+        <String>[],
+        ['R:', 'S:'],
+      ]) {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: style.theme(Brightness.light),
+            home: Scaffold(
+              body: AlertDialog(
+                scrollable: true,
+                content: SizedBox(
+                  width: 430,
+                  child: DriveLetterPicker(
+                    key: ValueKey(letters.length),
+                    available: letters,
+                    letter: letters.firstOrNull,
+                    onChanged: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(
+          find.text(letters.firstOrNull ?? 'No free drive letters'),
+          findsOneWidget,
+        );
+      }
+    }
+  });
   for (final style in Style.values) {
     testWidgets('Adaptive workspace in ${style.name}', (t) async {
       t.view.devicePixelRatio = 1;
