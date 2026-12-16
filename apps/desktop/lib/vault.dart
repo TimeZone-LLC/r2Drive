@@ -8,6 +8,8 @@ import 'package:r2drive_core/r2drive_core.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'edition.dart';
+
 String seal(SodiumSumo sodium, SecureKey key, Object value, String purpose) {
   final nonce = sodium.randombytes.buf(24);
   final text = sodium.crypto.aeadXChaCha20Poly1305IETF.encrypt(
@@ -98,7 +100,7 @@ class Vault {
     db.execute(
       'CREATE TABLE IF NOT EXISTS vault (id TEXT PRIMARY KEY, data TEXT NOT NULL)',
     );
-    const label = 'io.timezonellc.r2drive.v1';
+    const label = vaultLabel;
     var raw = await storage.read(key: label);
     if (raw == null) {
       if (db.select('SELECT id FROM vault LIMIT 1').isNotEmpty) {

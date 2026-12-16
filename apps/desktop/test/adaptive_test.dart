@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Provider;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:r2drive/dialogs.dart';
+import 'package:r2drive/edition.dart';
 import 'package:r2drive/main.dart';
 import 'package:r2drive/theme.dart';
 import 'package:r2drive_core/r2drive_core.dart';
@@ -138,6 +139,10 @@ void main() {
       Future<void> sweep(String phase) async {
         for (final value in sizes) {
           await size(value);
+          if (macStore) {
+            expect(find.byTooltip('Mount'), findsNothing);
+            expect(find.text('Mount'), findsNothing);
+          }
           if ([375, 600, 768, 1500, 3440].contains(value.width)) {
             await capture(t, '${style.name}-$phase-${value.width.toInt()}');
           }
@@ -161,12 +166,14 @@ void main() {
       await tap(find.byTooltip('Select').first);
       await sweep('selection');
       await tool('Clear selection');
-      await tool('Mount');
-      await tap(find.text('Cancel'));
-      engine.mounts[drive.id] = '/mock';
-      await tool('File actions');
-      await tap(find.text('Refresh'));
-      await sweep('mounted');
+      if (!macStore) {
+        await tool('Mount');
+        await tap(find.text('Cancel'));
+        engine.mounts[drive.id] = '/mock';
+        await tool('File actions');
+        await tap(find.text('Refresh'));
+        await sweep('mounted');
+      }
       await tool('Disconnect');
       await sweep('offline');
       await tap(find.text('Connect'));

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:r2drive/main.dart';
 import 'package:r2drive/theme.dart';
 import 'package:r2drive/engine.dart';
+import 'package:r2drive/edition.dart';
 import 'package:r2drive/vault.dart';
 import 'package:r2drive_core/r2drive_core.dart';
 
@@ -58,6 +59,30 @@ class LargeFolder extends Fixture {
 }
 
 void main() {
+  if (macStore || Platform.isMacOS) {
+    testWidgets('Privacy and support are accessible before adding a drive', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1120, 740);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: Style.shad.theme(Brightness.dark),
+            home: Home(services: (MemoryVault(), Fixture())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      for (final label in ['Privacy policy', 'Support']) {
+        await tester.ensureVisible(find.text(label));
+        expect(find.text(label).hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets('Virtualized list filters 100,000 fixture entries', (
     tester,
   ) async {
@@ -124,6 +149,15 @@ void main() {
       expect(find.textContaining('1 selected'), findsOneWidget);
       await tester.tap(find.byTooltip('Close preview'));
       await tester.pumpAndSettle();
+      if (macStore) {
+        expect(find.text('Mount'), findsNothing);
+        expect(vaultLabel, 'art.arcane.r2drive.v1');
+        await tester.tap(find.byTooltip('Drive options'));
+        await tester.pumpAndSettle();
+        expect(find.text('Mount'), findsNothing);
+        expect(find.text('Disconnect'), findsWidgets);
+        return;
+      }
       await tester.tap(find.text('Mount'));
       await tester.pumpAndSettle();
       expect(find.text('Mount Test'), findsOneWidget);

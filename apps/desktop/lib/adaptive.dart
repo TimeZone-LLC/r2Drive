@@ -72,7 +72,7 @@ extension _Adaptive on _HomeState {
               ),
             ),
             if (c != null) ...[
-              if (connected)
+              if (!macStore && connected)
                 icon(
                   mountedDrive ? Icons.eject_rounded : Icons.dns_outlined,
                   mountedDrive ? 'Eject' : 'Mount',

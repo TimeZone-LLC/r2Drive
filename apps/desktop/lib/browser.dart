@@ -194,8 +194,12 @@ extension _Browser on _HomeState {
       'r2Drive ${package.version} (build ${package.buildNumber})',
       '${Abi.current()} · ${Platform.operatingSystemVersion}',
       'rclone $version',
-      '${Platform.isWindows ? "WinFsp" : "macFUSE"} ${driverDetected ? "detected" : "not detected"}',
-      if (Platform.isMacOS) 'Built-in WebDAV available',
+      if (macStore)
+        'Mac App Store edition'
+      else ...[
+        '${Platform.isWindows ? "WinFsp" : "macFUSE"} ${driverDetected ? "detected" : "not detected"}',
+        if (Platform.isMacOS) 'Built-in WebDAV available',
+      ],
     ].join('\n');
     await showDialog<void>(
       context: context,
@@ -222,7 +226,18 @@ extension _Browser on _HomeState {
   });
 
   void preferences() => guard(() async {
-    final enabled = await launchAtStartup.isEnabled();
+    // A missing login item service must not block access to Settings.
+    bool? login;
+    try {
+      login = await launchAtStartup.isEnabled();
+    } on UnsupportedError {
+      login = null;
+    } on PlatformException {
+      login = null;
+    } on MissingPluginException {
+      login = null;
+    }
+    final enabled = login;
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -271,17 +286,18 @@ extension _Browser on _HomeState {
               ],
             ),
           ),
-          SimpleDialogOption(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await (enabled
-                  ? launchAtStartup.disable()
-                  : launchAtStartup.enable());
-            },
-            child: Text(
-              enabled ? 'Disable launch at login' : 'Launch r2Drive at login',
+          if (enabled != null)
+            SimpleDialogOption(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await (enabled
+                    ? launchAtStartup.disable()
+                    : launchAtStartup.enable());
+              },
+              child: Text(
+                enabled ? 'Disable launch at login' : 'Launch r2Drive at login',
+              ),
             ),
-          ),
           SimpleDialogOption(
             onPressed: () {
               Navigator.pop(ctx);
@@ -307,6 +323,31 @@ extension _Browser on _HomeState {
             },
             child: const Text('Import encrypted connection'),
           ),
+          if (macStore || Platform.isMacOS)
+            for (final (label, page) in const [
+              ('Privacy policy', 'privacy'),
+              ('Support', 'support'),
+            ])
+              SimpleDialogOption(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  guard(() async {
+                    final url = Uri.https(
+                      'github.com',
+                      '/TimeZone-LLC/r2Drive/blob/master/docs/$page.md',
+                    );
+                    if (!await launchUrl(
+                      url,
+                      mode: LaunchMode.externalApplication,
+                    )) {
+                      message(
+                        'Could not open $label. Email support@arcane.art.',
+                      );
+                    }
+                  });
+                },
+                child: Text(label),
+              ),
           SimpleDialogOption(
             onPressed: () {
               Navigator.pop(ctx);

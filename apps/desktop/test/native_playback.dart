@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:r2drive/edition.dart';
 import 'package:r2drive/engine.dart';
 import 'package:r2drive/preview.dart';
 import 'package:r2drive_core/r2drive_core.dart';
@@ -36,22 +37,57 @@ Future<void> main() async {
     FlutterError.presentError(details);
   };
   MediaKit.ensureInitialized();
-  final path = Platform.environment['R2DRIVE_FIXTURES']!;
+  final local = macStore
+      ? await Directory.systemTemp.createTemp('r2-qa-')
+      : null;
+  final path = local?.path ?? Platform.environment['R2DRIVE_FIXTURES']!;
   final engine = Engine(Directory(path), profileConfig: '$path/profile.conf');
-  final drive = Connection(
-    id: '${'a' * 23}-', // Regression for rclone config name validation.
-    provider: Provider.r2,
-    name: 'Sample',
-    host: 'a' * 32,
-    bucket: 'media',
-    access: '',
-    secret: '',
-    readOnly: true,
-    localProfile: 'sample',
-  );
+  final drive = macStore
+      ? Connection(
+          id: newId(),
+          provider: Provider.s3,
+          name: 'Sandbox test',
+          host: 'http://127.0.0.1:${const int.fromEnvironment("FIXTURE_PORT")}',
+          bucket: 'media',
+          region: 'us-east-1',
+          access: 'example',
+          secret: 'example-secret',
+        )
+      : Connection(
+          id: '${'a' * 23}-', // Regression for rclone config name validation.
+          provider: Provider.r2,
+          name: 'Sample',
+          host: 'a' * 32,
+          bucket: 'media',
+          access: '',
+          secret: '',
+          readOnly: true,
+          localProfile: 'sample',
+        );
   var success = false;
   try {
     await engine.start();
+    if (local != null) {
+      final sample = File('${local.path}/upload.txt')
+        ..writeAsStringSync('Store fixture');
+      final copy = File('${local.path}/download.txt');
+      final key = '${drive.id}.txt';
+      await checkTransfer(
+        engine,
+        await engine.transfer(null, sample.path, drive, key),
+      );
+      await checkTransfer(
+        engine,
+        await engine.transfer(drive, key, null, copy.path),
+      );
+      if (copy.readAsStringSync() != sample.readAsStringSync()) {
+        throw StateError('Downloaded content differs');
+      }
+      await engine.change(drive, 'deletefile', key);
+      await engine.forget(drive);
+      await engine.connect(drive);
+      stdout.writeln('Sandbox transfer and reconnection passed');
+    }
     final items = await engine.list(drive, '');
     for (final name in ['photo.png', 'clip.wav', 'clip.mp4']) {
       final item = items.firstWhere((e) => e['Name'] == name);
@@ -81,7 +117,7 @@ Future<void> main() async {
         stream.addListener(listener);
         await frame.future.timeout(const Duration(seconds: 10));
         stream.removeListener(listener);
-        stdout.writeln('PNG decoded from linked drive');
+        stdout.writeln('PNG decoded');
         continue;
       }
       late final Player player;
@@ -116,7 +152,22 @@ Future<void> main() async {
     stderr.writeln(trace);
     stderr.writeln('Native preview check failed: $e');
   } finally {
-    await engine.close();
+    if (engine.alive) await engine.close();
+    await local?.delete(recursive: true);
     exit(success ? 0 : 1);
   }
+}
+
+Future<void> checkTransfer(Engine engine, int job) async {
+  for (var i = 0; i < 150; i++) {
+    final status = await engine.call('job/status', {'jobid': job});
+    if (status['finished'] == true) {
+      if (status['success'] != true) {
+        throw StateError('Fixture transfer failed');
+      }
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  throw TimeoutException('Fixture transfer stalled');
 }

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:r2drive_core/r2drive_core.dart';
 
 import 'drivers.dart';
+import 'edition.dart';
 import 'webdav.dart';
 part 'engine_recovery.dart';
 part 'local_profile.dart';
@@ -43,6 +44,7 @@ class Engine {
   String get binary {
     final bin = Platform.isWindows ? 'rclone.exe' : 'rclone';
     final bundled = p.join(p.dirname(Platform.resolvedExecutable), bin);
+    if (macStore) return bundled;
     return File(bundled).existsSync() ? bundled : bin;
   }
 
@@ -192,6 +194,9 @@ class Engine {
 
   String fs(Connection c) => '${remote(c)}:${c.linked ? "" : c.bucket}';
   Future<void> connect(Connection c) async {
+    if (macStore && c.linked) {
+      throw EngineError('Add a bucket directly in the Mac App Store edition.');
+    }
     if (disconnected.contains(c.id)) {
       throw EngineError('Connect this drive first.');
     }
@@ -373,6 +378,11 @@ class Engine {
     int gib = 10,
     bool network = false,
   }) async {
+    if (macStore) {
+      throw EngineError(
+        'Finder mounts are unavailable in the Mac App Store edition.',
+      );
+    }
     if (!busy.add(c.id)) return;
     try {
       await connect(c);

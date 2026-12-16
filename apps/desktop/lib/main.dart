@@ -15,10 +15,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:r2drive_core/r2drive_core.dart';
 import 'package:tray_manager/tray_manager.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'dialogs.dart';
 import 'drivers.dart';
+import 'edition.dart';
 import 'engine.dart';
 import 'jobs.dart';
 import 'preview.dart';
@@ -202,7 +204,7 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
         ),
       );
       settings.addAll(vault.read('settings') ?? {});
-      if (services == null && Platform.isMacOS) {
+      if (!macStore && services == null && Platform.isMacOS) {
         await adoptLocalProfile();
       }
       engine.disconnected.addAll(
@@ -254,6 +256,7 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
       repaint();
       if (engine.resumed) message('Reconnected to the running storage engine.');
       for (final c in drives.toList()) {
+        if (macStore) break;
         if (offline(c)) continue;
         if (engine.mounts.containsKey(c.id)) continue;
         if (settings[c.id]?['auto'] == true ||
@@ -319,7 +322,7 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
                 key: 'eject/${c.id}',
                 label: 'Eject ${c.name}  ·  ${volumeSummary(c)}',
               ),
-            ] else if (!offline(c))
+            ] else if (!macStore && !offline(c))
               MenuItem(key: 'mount/${c.id}', label: 'Mount ${c.name}'),
           ],
           MenuItem.separator(),

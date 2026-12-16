@@ -133,7 +133,9 @@ void main() {
           secret: 'example-secret',
           region: 'us-east-1',
         );
-        await engine.start();
+        // Flutter tests run outside the .app. Use the same fixture executable
+        // as the local S3 server while keeping Store runtime lookup bundle-only.
+        await engine.start(executable: 'rclone');
         final input = File('${folder.path}/doc.txt')
           ..writeAsStringSync('version one');
         final copy = TransferRequest(null, input.path, c, 'doc.txt');

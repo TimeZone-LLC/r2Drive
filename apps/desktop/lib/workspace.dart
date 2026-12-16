@@ -74,7 +74,7 @@ extension _Workspace on _HomeState {
   Map<String, VoidCallback> driveActions(Connection c) => {
     if (!changing.contains(c.id))
       offline(c) ? 'Connect' : 'Disconnect': () => toggleConnection(c),
-    if (!offline(c))
+    if (!macStore && !offline(c))
       engine.mounts.containsKey(c.id) ? 'Eject' : 'Mount': () =>
           activateMount(c),
     if (!c.linked) 'Share connection': () => share(c),
@@ -432,7 +432,7 @@ extension _Workspace on _HomeState {
               ),
             ),
             const SizedBox(width: 10),
-            if (!offline(c)) ...[
+            if (!macStore && !offline(c)) ...[
               FilledButton.icon(
                 style: retro
                     ? FilledButton.styleFrom(

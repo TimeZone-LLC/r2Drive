@@ -8,7 +8,7 @@ Choose **Shad**, **Retro** (Win95) or **Comic** in the sidebar or web header. Ea
 
 ## Downloads and builds
 
-[Release guide](docs/releases.md) · [Verification](docs/verification.md) · [Storage and recovery](docs/security.md)
+[Release guide](docs/releases.md) · [Verification](docs/verification.md) · [Storage and recovery](docs/security.md) · [Mac support](docs/support.md) · [Mac privacy policy](docs/privacy.md)
 
 GitHub Actions builds a universal macOS app, a Windows x64 portable app, the web kit, and Linux server images for x64 and ARM64. Branch runs produce review artifacts. A matching version tag prepares a draft prerelease with SHA-256 checksums. The native desktop targets are macOS and Windows.
 
@@ -19,6 +19,8 @@ For a support report, open **Settings → About r2Drive → Copy details**. Chec
 Install Flutter 3.47.9 or compatible, Python 3 and the platform build tools listed by `flutter doctor`. Source runs use [rclone 1.76.0](https://rclone.org/downloads/) on PATH. The packaging scripts download the pinned official binary and verify SHA-256.
 
 ### macOS
+
+The direct macOS build includes Finder mounts. The separate Mac App Store target uses the App Sandbox and an independent vault. It browses drives inside r2Drive and omits Finder mounts and linked profiles. See the [Store build instructions](docs/releases.md).
 
 Use Xcode and CocoaPods. Build from the repository root.
 

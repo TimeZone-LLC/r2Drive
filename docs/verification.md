@@ -20,6 +20,8 @@ The linked profile test uses a temporary alias and checks two complete connectio
 
 Run `tooling/macos.sh test test/adaptive_test.dart` for the resize sweep. It exercises 19 window sizes from 320 × 290 content pixels to 3440 × 1440 in each style. It changes size with lists, grids, previews, selections, mounts, disconnected drives and transfers visible. The same gallery variables capture selected sizes. The widget preview intentionally exercises a failed sample read. The native playback test checks real decoding.
 
+Run `tooling/check-playback.sh --store` on macOS to test the Store sandbox with a temporary S3 server on loopback. This requires Xcode, Flutter, FFmpeg, Python 3 and rclone. It builds a separate test app with the Store entitlements, verifies an upload, download and reconnect, then checks native playback. The test uses temporary files inside the container. Separately verify uploads and downloads outside the container using the system file picker.
+
 Run `tooling/check-playback.sh` on macOS with FFmpeg and rclone on PATH to open the native preview window against a temporary local alias. It generates a PNG, silent WAV and H.264 test video, verifies image decoding and the first video frame, pauses, seeks and resumes playback, then closes. The browser test below exercises PNG and WAV previews and adds a WebM playback test when FFmpeg is available.
 
 On macOS, put PocketBase 0.40.6 on PATH. Install the following dependencies in a virtual environment.

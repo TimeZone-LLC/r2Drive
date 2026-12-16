@@ -17,6 +17,34 @@
 
 Keep the checksum file beside the download. On macOS, run `shasum -a 256 r2Drive-macOS.zip`. On Windows, run `Get-FileHash -Algorithm SHA256 .\r2Drive-Windows.zip`. Compare the result to the matching line in `SHA256SUMS`. With the entire set on Linux, run `sha256sum -c SHA256SUMS`.
 
+### Mac App Store preview
+
+Run `sh tooling/package-mac-store.sh` on macOS to create an ad hoc sandbox preview at `dist/apple/preview/r2Drive.app`. The Store edition uses `art.arcane.r2drive`, a separate vault key and bundled rclone. It disables Finder mounts, automounts and adoption of an existing local profile. The regular Mac package keeps those features. The script checks the app and helper entitlements, both CPU architectures, version and signatures. The preview stays out of the direct release workflow.
+
+Run `sh tooling/package-mac-store.sh --archive` for an Xcode archive under `dist/apple/archives`. The script creates a universal archive with dSYMs and an ad hoc signature. It neither contacts the developer portal for signing nor submits a build. The SDK probe wrapper applies only during this macOS archive and keeps missing optional iOS SDKs from failing the build.
+
+For Store validation, sign in to Xcode with access to the app's developer team. Open the archive in Xcode Organizer, select **Validate App** and choose automatic signing. Xcode can use the team's cloud-managed distribution certificate if the account has that permission. Automatic signing may create a profile or managed certificate. With manual signing, use the correct distribution and installer identities with matching private keys. Validation sends data to Apple and is separate from uploading a build to App Store Connect for distribution.
+
+To run the same validation from Terminal, use `sh tooling/validate-mac-store.sh "$archive" "$team_id"` with the archive path and the ten-character Apple developer team ID. This contacts Apple with automatic provisioning enabled. It selects Xcode's validation method and preserves the build number. Keep the output directory private and use a standard 022 umask during packaging so that regular users can verify the app signature after installation.
+
+Before distribution, exercise Keychain storage, restart and recovery, user-selected uploads and downloads, SFTP and playback on a clean Mac with disposable data. Confirm the helper can access selected files inside the sandbox. Review bundled licenses and encryption disclosures. Check the icon after the build has processed in App Store Connect. Keep the version on manual release until approval.
+
+### Recreate the Store artwork on macOS
+
+Run the following from the project root after installing the desktop dependencies. The artwork scripts use Avenir Next and Georgia from macOS. The gallery uses local fixture connections, a generated illustration and the Store UI. No cloud accounts are needed.
+
+```sh
+python3 -m venv .dart_tool/art
+.dart_tool/art/bin/python -m pip install Pillow==11.3.0 numpy==2.0.2
+.dart_tool/art/bin/python tooling/brand.py
+.dart_tool/art/bin/python tooling/store_art/landscape.py
+mkdir -p dist/apple/raw
+R2DRIVE_GALLERY="$PWD/dist/apple/raw" tooling/macos.sh test --no-pub --dart-define=R2DRIVE_MAC_STORE=true test/store_gallery.dart
+.dart_tool/art/bin/python tooling/store_art/posters.py
+```
+
+The icon generator updates the Mac asset catalog, Windows icons, desktop assets and web icon. Review the six RGB screenshots at `dist/apple/screenshots` before uploading. The search, queue, sharing and theme images enlarge details from the captured windows. If a dialog moves, adjust the crop coordinates in `tooling/store_art/posters.py`.
+
 ### Self-host the web companion
 
 Unzip the web kit and work from its root. The packaged assets are already compiled. Use Docker Compose v2 and either build on this host or load an image of the same version. Back up an existing data volume before upgrading. The default Compose project is `r2drive` and its named volume is `r2drive_vaults`. Use another project name for an isolated installation. Never point a test service at production data.
@@ -42,7 +70,7 @@ The workflow lives in `.github/workflows/check.yml`. It runs after these files a
 1. A branch push, pull request or manual run validates the version, packaging tests and shell scripts. Native hosted runners build Mac and Windows releases. Ubuntu builds the browser assets, then builds two server images **from the packaged web kit**. The x64 job runs Chromium against the packaged assets with disposable storage.
 2. Under **Actions → r2Drive → Run workflow**, enable **mounts** for the extra driver tests. These use temporary data and may require OS capabilities unavailable on hosted runners. Always run the interactive checks below before public distribution.
 3. Download the individual `package-*` artifacts or the combined `r2Drive-<version>` artifact. The combined job verifies every digest, ZIP structure and image platform. Workflow artifacts are kept for 14 days, subject to repository policy.
-4. To prepare a release, update the app version and increment the build number in `apps/desktop/pubspec.yaml`, update documentation, and review a successful run on that commit. A pushed tag such as `v0.4.0` must match `0.4.0+5` without the build number. A matching tag push builds the full set and creates a **draft prerelease**. Manual runs and branch pushes cannot publish. The draft job alone has repository write access. It uses GitHub's job token and uploads the verified assets without checking out app code. No store uploads or registry pushes occur.
+4. To prepare a release, update the app version and increment the build number in `apps/desktop/pubspec.yaml`, update documentation, and review a successful run on that commit. A pushed tag such as `v0.4.0` must match `0.4.0+6` without the build number. A matching tag push builds the full set and creates a **draft prerelease**. Manual runs and branch pushes cannot publish. The draft job alone has repository write access. It uses GitHub's job token and uploads the verified assets without checking out app code. No store uploads or registry pushes occur.
 5. Check the draft before publishing manually. A repeat tag job will not replace an existing release. If creation was interrupted, inspect the draft and its attachments before retrying. Never move a published version tag to a different commit.
 
 Protect release tags and restrict who can change workflows. A GitHub organization may need to allow the listed actions and release creation. No signing keys or cloud provider credentials are needed for these preview builds.
