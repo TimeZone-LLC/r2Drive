@@ -21,6 +21,7 @@ Future<void> main() async {
     'example,example-secret',
   ]);
   late Connection c;
+  Connection? readOnlyDrive;
   try {
     final line = await server.stderr
         .transform(const SystemEncoding().decoder)
@@ -225,13 +226,19 @@ Future<void> main() async {
           'Mounted file') {
         throw StateError('Writeback failed');
       }
+      stdout.writeln('Write-back complete. Ejecting the volume.');
       await e.eject(c);
+      stdout.writeln('Remounting the same drive.');
       await e.mount(c, letter);
+      await e.workspaceFs(c);
       if (await File('$point/created.txt').readAsString() != 'Mounted file') {
         throw StateError('Remount failed');
       }
+      stdout.writeln('Remounted file verified. Ejecting again.');
       await e.eject(c);
+      stdout.writeln('Mounting read-only.');
       final ro = Connection.from({...c.json, 'readOnly': true, 'id': newId()});
+      readOnlyDrive = ro;
       await e.mount(ro, letter);
       final readOnly = (await e.status(ro))['opt']['ReadOnly'];
       var protected = false;
@@ -263,12 +270,17 @@ Future<void> main() async {
     }
     await e.forget(c);
     stdout.writeln('Round trip passed');
+  } catch (error, stack) {
+    // Keep the actual failing operation visible if teardown also fails.
+    stderr.writeln('Storage fixture failed before cleanup: $error\n$stack');
+    rethrow;
   } finally {
-    if (e.mounts.containsKey(c.id)) {
-      await e.flush(c);
-      for (var i = 0; i < 12 && e.mounts.containsKey(c.id); i++) {
+    for (final drive in [c, ?readOnlyDrive]) {
+      if (!e.mounts.containsKey(drive.id)) continue;
+      if (!drive.readOnly) await e.flush(drive);
+      for (var i = 0; i < 12 && e.mounts.containsKey(drive.id); i++) {
         try {
-          await e.eject(c);
+          await e.eject(drive);
         } on EngineError {
           await Future<void>.delayed(const Duration(milliseconds: 500));
         }

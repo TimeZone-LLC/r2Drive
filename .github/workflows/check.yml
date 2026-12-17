@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: r2drive-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: r2drive-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.sha || 'latest' }}
   cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'workflow_dispatch' }}
 
 env:
@@ -73,6 +73,18 @@ jobs:
           key: pods-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/macos/Podfile*') }}
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/desktop
+      - name: Verify Windows mounts
+        if: runner.os == 'Windows' && inputs.mounts
+        shell: pwsh
+        run: |
+          choco install winfsp -y --no-progress
+          if ($LASTEXITCODE) { throw "Driver installation failed" }
+          python tooling/bundle.py "$env:RUNNER_TEMP/r2drive-engine"
+          if ($LASTEXITCODE) { throw "Storage engine verification failed" }
+          $env:PATH = "$env:RUNNER_TEMP/r2drive-engine;$env:PATH"
+          Set-Location apps/desktop
+          $env:R2DRIVE_MOUNT_TEST = '1'
+          dart test/engine_smoke.dart
       - run: flutter analyze --no-pub
         working-directory: apps/desktop
       - run: flutter test --no-pub
@@ -112,16 +124,6 @@ jobs:
           if ($LASTEXITCODE) { throw "Engine test failed" }
           $env:R2DRIVE_TEST_ENGINE = '1'
           flutter test --no-pub test/queue_test.dart
-      - name: Verify Windows mounts
-        if: runner.os == 'Windows' && inputs.mounts
-        shell: pwsh
-        run: |
-          choco install winfsp -y --no-progress
-          if ($LASTEXITCODE) { throw "Driver installation failed" }
-          $env:PATH = "$PWD/apps/desktop/build/windows/x64/runner/Release;$env:PATH"
-          Set-Location apps/desktop
-          $env:R2DRIVE_MOUNT_TEST = '1'
-          dart test/engine_smoke.dart
       - run: git diff --exit-code -- apps/desktop/pubspec.lock
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

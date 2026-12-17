@@ -20,8 +20,13 @@ Future<void> waitForLetter(
   String point,
   List<String> Function() available,
 ) async {
+  // WinFsp removes the DOS device before rclone's background mount
+  // waiter finishes unregistering the old volume by letter. Reusing it
+  // immediately can let that waiter unregister the replacement mount.
+  var freeChecks = 0;
   for (var attempt = 0; attempt < 80; attempt++) {
-    if (available().contains(point)) return;
+    freeChecks = available().contains(point) ? freeChecks + 1 : 0;
+    if (freeChecks >= 11) return;
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 }

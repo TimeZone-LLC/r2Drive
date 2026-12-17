@@ -19,8 +19,8 @@ void main() {
     'Windows eject waits for the same drive letter to become free',
     () async {
       var calls = 0;
-      await waitForLetter('R:', () => ++calls < 3 ? ['S:'] : ['R:', 'S:']);
-      expect(calls, 3);
+      await waitForLetter('R:', () => ++calls == 2 ? ['S:'] : ['R:', 'S:']);
+      expect(calls, 13);
     },
   );
   late Vault vault;
