@@ -557,7 +557,14 @@ class Engine {
         mounts.remove(c.id);
         await call('config/delete', {'name': volumeRemote(c)});
       } else {
-        await call('mount/unmount', {'mountPoint': mounts[c.id]});
+        final point = mounts[c.id]!;
+        await call('mount/unmount', {'mountPoint': point});
+        // WinFsp can acknowledge unmount before Windows removes the drive
+        // letter. Keep the UI busy through teardown, but never assume a
+        // letter is ours if Windows has already reassigned it.
+        if (Platform.isWindows) {
+          await waitForLetter(point, driveLetters);
+        }
       }
       mounts.remove(c.id);
     } finally {

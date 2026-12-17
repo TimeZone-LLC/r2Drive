@@ -15,6 +15,14 @@ void main() {
     expect(freeLetters(1 << 17), isNot(contains('R:')));
     expect(freeLetters(0x3ffffff), isEmpty);
   });
+  test(
+    'Windows eject waits for the same drive letter to become free',
+    () async {
+      var calls = 0;
+      await waitForLetter('R:', () => ++calls < 3 ? ['S:'] : ['R:', 'S:']);
+      expect(calls, 3);
+    },
+  );
   late Vault vault;
   late Engine engine;
   late Directory folder;
