@@ -5,6 +5,8 @@ import 'package:r2drive/engine.dart';
 import 'package:r2drive/drivers.dart';
 import 'package:r2drive_core/r2drive_core.dart';
 
+import 'mount_fixture.dart';
+
 Future<void> main() async {
   final d = await Directory.systemTemp.createTemp('r2-test');
   final e = Engine(d);
@@ -226,6 +228,7 @@ Future<void> main() async {
           'Mounted file') {
         throw StateError('Writeback failed');
       }
+      await waitForWriteback(e, c);
       stdout.writeln('Write-back complete. Ejecting the volume.');
       await e.eject(c);
       stdout.writeln('Remounting the same drive.');

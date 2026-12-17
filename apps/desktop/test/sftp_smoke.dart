@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:r2drive/engine.dart';
 import 'package:r2drive_core/r2drive_core.dart';
 
+import 'mount_fixture.dart';
+
 Future<void> main() async {
   final temp = await Directory.systemTemp.createTemp('r2sftp');
   final engine = Engine(temp);
@@ -99,6 +101,7 @@ Future<void> main() async {
       if (await remote.readAsString() != 'mounted SFTP') {
         throw StateError('SFTP write mismatch');
       }
+      await waitForWriteback(engine, keyed);
       await engine.eject(keyed);
       stdout.writeln('SFTP mounted read, write-back and eject passed');
     }

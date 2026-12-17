@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:r2drive/engine.dart';
 import 'package:r2drive_core/r2drive_core.dart';
 
+import 'mount_fixture.dart';
+
 Future<void> main() async {
   final temp = await Directory.systemTemp.createTemp('linked-');
   final conf = File('${temp.path}/test.conf');
@@ -65,10 +67,7 @@ Future<void> main() async {
       await File('$point/from-mount.txt')
           .writeAsString('mounted link', flush: true);
       await engine.flush(writable);
-      for (var i = 0; i < 60; i++) {
-        if (await File('${root.path}/from-mount.txt').exists()) break;
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
+      await waitForWriteback(engine, writable);
       if (await File('${root.path}/from-mount.txt').readAsString() !=
           'mounted link') {
         throw StateError('Linked mount mismatch');

@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:r2drive/engine.dart';
 import 'package:r2drive_core/r2drive_core.dart';
 
+import 'mount_fixture.dart';
+
 /// The child represents the desktop process. Its private pipe substitutes
 /// for the encrypted recovery record so the test never needs the OS keychain.
 Future<void> main(List<String> arguments) async {
@@ -112,6 +114,7 @@ Future<void> main(List<String> arguments) async {
       if (await target.readAsString() != 'queued before restart') {
         throw StateError('Lost pending file');
       }
+      await waitForWriteback(replacement, drive);
       final result = await Process.run('/sbin/umount', [
         replacement.mounts[drive.id]!,
       ]);
