@@ -2,7 +2,7 @@
 
 Browse R2, Amazon S3, S3-compatible storage and SFTP in Flutter. Mount connections in Finder or Windows Explorer, transfer files between providers, or share an encrypted connection with another user. The desktop app works without an account.
 
-**Developer preview 0.4.0 · GPLv3.** Start with a disposable bucket or a provider-enforced read-only key. Keep independent backups. This build has not completed the production storage or platform test matrix.
+**Developer preview 0.5.0 · GPLv3.** Start with a disposable bucket or a provider-enforced read-only key. Keep independent backups. This build has not completed the production storage or platform test matrix.
 
 Choose **Shad**, **Retro** (Win95) or **Comic** in the sidebar or web header. Each style remembers its palette. The 25 palettes come from the same pinned Arcane Jaspr renderers. Desktop uses native Flutter controls and web uses Jaspr stylesheets. Set system, dark or light appearance in Appearance or the web header.
 
@@ -37,7 +37,7 @@ The default mount uses macOS WebDAV and an authenticated rclone server bound to 
 
 ### Link an existing R2Client drive on macOS
 
-If you already have an rclone Cloudflare profile for the same account and one active R2Client bucket, quit r2Drive and run `python3 tooling/link-local-r2.py`. This reads the account ID and active bucket from R2Client in read-only mode, matches the endpoint in rclone's redacted profile list and verifies access with a root listing. Start r2Drive to accept the local link. The linked drive supports read-only browsing, downloads and mounts. Credentials stay in the original rclone profile. Linked drives are excluded from export and web sync. Keep the rclone profile available while using the link.
+If you already have an rclone Cloudflare profile for the same account and one active R2Client bucket, quit r2Drive and run `python3 tooling/link-local-r2.py`. This reads the account ID and active bucket from R2Client in read-only mode, matches the endpoint in rclone's redacted profile list and verifies access with a root listing. Start r2Drive to accept the local link. The linked drive starts read-only. To allow changes, eject it, choose **Drive options → Enable writes** and confirm. The original key must have write permission. You can switch back with **Make read only**. Credentials stay in the original rclone profile. Linked drives are excluded from export and web sync. Keep the rclone profile available while using the link.
 
 ### Connecting and mounting
 
@@ -58,20 +58,21 @@ Extract the entire zip from `dist`, run `r2drive.exe`, and choose an unused driv
 1. Pick a provider. R2 uses the account ID and bucket-scoped S3 API keys. AWS uses region and IAM credentials. Custom endpoints require an HTTPS origin or loopback for local testing. For SFTP obtain the public server key body from the administrator, for example the algorithm and base64 fields from the server public key. Use a password or load a private key.
 2. **Test and save** lists the selected root. A successful list establishes read access only. Choose **Read only in r2Drive** for an extra local safeguard.
 3. Double-click folders in the full desktop layout. In compact windows, click a folder once. Click audio, video, images, PDFs or text files once to preview them. Use the previous and next controls to browse files, or Escape to close. Hold Command, Control or Shift while clicking to select files without opening previews. Space opens a selected file. Right-click for copy, move, duplicate, download, rename, delete, metadata or a signed link. Use the folder icon in the search field to include subfolders. Recursive listings may incur API fees. Set bandwidth, concurrent jobs (1–8) and file conflict behavior in Settings. Pausing the queue lets active jobs finish. Cancel or retry individual jobs in Transfers. A retry can restart at byte zero.
-4. Choose **Mount** to work through the OS. While mounted, make edits through that volume. The app disables its own writes for that connection. Refresh the listing after uploads finish. The transfer panel tracks explicit jobs. The mount strip tracks separate VFS writes.
-5. Close files, wait for pending writes to finish, then choose **Eject**. Closing the window leaves the tray or menu bar running. **Quit safely** checks transfers and ejects volumes.
+4. Drop local files or folders into the open folder or onto a folder, breadcrumb, tab, favorite or drive. Check the highlighted destination before releasing. Uploads keep the local originals. Use **Upload** for the picker. Drag a selection inside r2Drive and choose **Copy here** or **Move here**. When either drive is mounted, copy between drives and verify the upload before removing originals.
+5. Choose **Mount** to use Finder or Explorer. Drag files to the volume as you would to a local folder. r2Drive routes edits through the same mounted filesystem. The current folder refreshes automatically while mounted, except in recursive view. **Transfers** shows app jobs. A job can finish on the volume while the mount strip still shows pending uploads.
+6. Close files, wait for pending writes to finish, then choose **Eject**. Closing the window leaves the tray or menu bar running. **Quit safely** checks transfers and ejects volumes.
 
 ### Window sizes and touch controls
 
 The desktop window can shrink to 320 × 320. Below 880 pixels wide or 560 high, the menu at the top left opens your drives, favorites, settings and transfers. Use the file menu for sorting and file actions. Hold a file to select it, or use the selection circles in a narrow list. Transfers use the full workspace when space is limited. At 1500 pixels wide and above, the details pane shows the current location or selected item.
 
-On phones and tablets, use the web companion in a browser. Tap a media filename to preview it. Use **More** for additional file actions and **Upload** to reveal the picker on writable buckets. The filter searches loaded entries only. The native app targets macOS and Windows. Mounts, SFTP and locally linked profiles stay on desktop.
+On phones and tablets, use the web companion in a browser. Tap a media filename to preview it. Use **More** for additional file actions and **Upload** to reveal the picker on writable buckets. With a mouse, drop files or folders onto the file panel or a folder. Confirm the destination. The web app skips existing keys. The filter searches loaded entries only. The native app targets macOS and Windows. Mounts, SFTP and locally linked profiles stay on desktop.
 
 ### Protect your files
 
 - A local save can precede remote upload. The cache budget is soft. Leave room for open files. Never delete the cache while writes are pending or after an unexplained crash. Reopen the same profile and check the remote copy independently.
 - Object stores emulate directories. Moves may copy and delete objects. Directory removal is limited to empty directories. No distributed locking, trash or rollback is guaranteed. Avoid active databases, virtual disks, multi-writer document stores and other transactional workloads.
-- Use portable filenames. Windows-reserved names or case and Unicode collisions can make some objects inaccessible. Test before moving large trees. Desktop copies default to stopping on conflicts. Skip and replace are optional. Moves require an unused destination. Mounted filesystem operations can still overwrite objects.
+- Use portable filenames. Windows-reserved names or case and Unicode collisions can make some objects inaccessible. Test before moving large trees. Desktop copies default to stopping on conflicts. Skip and replace are optional. Moves require an unused destination. Concurrent changes can race conflict checks. Finder and Explorer use their own overwrite behavior.
 - Audio and video previews stream using temporary loopback range reads. Playback may start automatically. Desktop image and PDF previews have a 32 MiB limit. Text previews show up to 256 KiB. Supported formats depend on the native decoder or browser. Preview only trusted files. Mounted files can remain in the local disk cache in plaintext. Use OS disk encryption.
 - See [security and recovery](docs/security.md) for credentials, sharing and sync boundaries.
 

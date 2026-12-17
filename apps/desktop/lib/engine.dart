@@ -247,6 +247,7 @@ class Engine {
         'region': c.region,
         if (c.provider != Provider.aws) 'endpoint': c.endpoint,
         'no_check_bucket': 'true',
+        'directory_markers': 'true',
         'env_auth': 'false',
       });
     }
@@ -278,14 +279,47 @@ class Engine {
     if (c.linked) await _closeProfile(c.id);
   }
 
+  // A mounted drive has one writer. Use its VFS for reads as well, so a drop,
+  // preview or rename sees files still waiting for cloud write-back.
+  String volumeRemote(Connection c) => 'volume${c.id}x';
+
+  Future<String> workspaceFs(Connection c) async {
+    await connect(c);
+    if (busy.contains(c.id)) {
+      throw EngineError('Wait for the volume operation to finish.');
+    }
+    final point = mounts[c.id];
+    if (point == null) return fs(c);
+    final volume = volumes[c.id];
+    if (volume != null) {
+      if (volume.attached && await volume.isMounted()) {
+        // A separate in-memory WebDAV client uses the exact same local server
+        // as Finder. It cannot fall through to the empty mount directory.
+        return '${volumeRemote(c)}:';
+      }
+    } else {
+      final points =
+          (await call('mount/listmounts'))['mountPoints'] as List? ?? [];
+      final root = Platform.isWindows ? '$point/' : point;
+      if (points.any(
+            (m) =>
+                m['MountPoint'] == point &&
+                (m['Fs'] as String).split(':').first == remote(c),
+          ) &&
+          await Directory(root).exists()) {
+        return root;
+      }
+    }
+    throw EngineError('Volume detached. Finish ejecting it and try again.');
+  }
+
   Future<List<Json>> list(
     Connection c,
     String path, {
     bool recursive = false,
   }) async {
-    await connect(c);
     final result = await call('operations/list', {
-      'fs': fs(c),
+      'fs': await workspaceFs(c),
       'remote': relative(path),
       'opt': {'recurse': recursive, 'noMimeType': true},
     });
@@ -294,10 +328,8 @@ class Engine {
 
   void writable(Connection c) {
     if (c.readOnly) throw EngineError('This connection is read-only.');
-    if (mounts.containsKey(c.id) || busy.contains(c.id)) {
-      throw EngineError(
-        'Edit this drive in the mounted volume or eject it first.',
-      );
+    if (disconnected.contains(c.id) || busy.contains(c.id)) {
+      throw EngineError('Connect this drive and wait for it to be ready.');
     }
   }
 
@@ -306,7 +338,20 @@ class Engine {
     if (path.isEmpty || !['mkdir', 'deletefile', 'rmdir'].contains(action)) {
       throw ArgumentError('Invalid action');
     }
-    await call('operations/$action', {'fs': fs(c), 'remote': relative(path)});
+    final target = await workspaceFs(c);
+    final name = relative(path);
+    if (action == 'mkdir' && await exists(target, name)) {
+      throw EngineError('A file or folder already has this name.');
+    }
+    if (action == 'rmdir' && (await list(c, name)).isNotEmpty) {
+      throw EngineError('This folder still contains files. Empty it first.');
+    }
+    await call('operations/$action', {'fs': target, 'remote': name});
+  }
+
+  Future<bool> exists(String root, String name) async {
+    final stat = await call('operations/stat', {'fs': root, 'remote': name});
+    return stat['item'] != null;
   }
 
   Future<String> link(Connection c, String path) async {
@@ -337,8 +382,18 @@ class Engine {
       await connect(from);
     }
     if (from == null && to == null) throw ArgumentError();
-    final src = from == null ? p.dirname(source) : fs(from);
-    final dest = to == null ? p.dirname(target) : fs(to);
+    if (move && (from == null || to == null)) {
+      throw EngineError('Local transfers must keep the original.');
+    }
+    if (move &&
+        from!.id != to!.id &&
+        (mounts.containsKey(from.id) || mounts.containsKey(to.id))) {
+      throw EngineError(
+        'Copy across mounted drives, then verify the upload before deleting the original.',
+      );
+    }
+    final src = from == null ? p.dirname(source) : await workspaceFs(from);
+    final dest = to == null ? p.dirname(target) : await workspaceFs(to);
     final name = from == null ? p.basename(source) : relative(source);
     final out = to == null ? p.basename(target) : relative(target);
     if (move && (replace || skipExisting)) {
@@ -354,9 +409,10 @@ class Engine {
     if (sameRoot && (name == out || out.startsWith('$name/'))) {
       throw EngineError('Choose a different destination.');
     }
-    if (move &&
-        (await call('operations/stat', {'fs': dest, 'remote': out}))['item'] !=
-            null) {
+    if (name.isEmpty || out.isEmpty) {
+      throw EngineError('Select a file or folder inside the drive.');
+    }
+    if (!replace && !skipExisting && await exists(dest, out)) {
       throw EngineError(
         'Choose a new destination. A file or folder already exists.',
       );
@@ -371,15 +427,21 @@ class Engine {
           ? 'sync/${move ? "move" : "copy"}'
           : 'operations/${move ? "move" : "copy"}file',
       {
-        'srcFs': directory ? (from == null ? source : '$src/$name') : src,
-        'dstFs': directory ? (to == null ? target : '$dest/$out') : dest,
+        'srcFs': directory
+            ? (from == null ? source : p.posix.join(src, name))
+            : src,
+        'dstFs': directory
+            ? (to == null ? target : p.posix.join(dest, out))
+            : dest,
+        if (directory) 'createEmptySrcDirs': true,
+        if (directory && move) 'deleteEmptySrcDirs': true,
         if (!directory) 'srcRemote': name,
         if (!directory) 'dstRemote': out,
         '_async': true,
         '_config': {
           'Immutable': !replace && !skipExisting,
           'IgnoreExisting': skipExisting,
-          'CreateEmptySrcDirs': true,
+          if (replace) 'IgnoreTimes': true,
         },
       },
     );
@@ -492,6 +554,8 @@ class Engine {
         }
         await volume.stop();
         volumes.remove(c.id);
+        mounts.remove(c.id);
+        await call('config/delete', {'name': volumeRemote(c)});
       } else {
         await call('mount/unmount', {'mountPoint': mounts[c.id]});
       }

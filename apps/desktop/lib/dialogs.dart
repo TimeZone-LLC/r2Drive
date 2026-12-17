@@ -349,6 +349,12 @@ Future<Json?> mountSettings(
                     ? 'Built-in macOS WebDAV with authenticated loopback access.'
                     : 'Requires macFUSE from macfuse.io. FSKit requires macOS 15.4 or later.',
               ),
+              const SizedBox(height: 12),
+              Text(
+                c.readOnly
+                    ? 'Read only. Change access in Drive options before mounting to allow writes.'
+                    : 'Read and write. Drop files into the volume or the app. Wait for pending writes before ejecting.',
+              ),
               const SizedBox(height: 18),
               if (Platform.isMacOS)
                 CheckboxListTile(

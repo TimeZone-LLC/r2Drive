@@ -1,6 +1,6 @@
 part of 'engine.dart';
 
-/// Only rclone opens its config. The primary engine sees a read-only WebDAV
+/// Only rclone opens its config. The primary engine sees a bucket-scoped WebDAV
 /// root over a private macOS Unix socket.
 extension LocalProfile on Engine {
   String _socketPath(String id, String kind) =>
@@ -21,7 +21,8 @@ extension LocalProfile on Engine {
         '${c.localProfile}:${c.bucket}',
         if (profileConfig != null) '--config=$profileConfig',
         '--ask-password=false',
-        '--read-only',
+        if (c.readOnly) '--read-only',
+        '--s3-directory-markers',
         '--s3-no-check-bucket',
         '--addr',
         'unix://$path',

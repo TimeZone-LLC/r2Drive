@@ -12,8 +12,6 @@ extension _Browser on _HomeState {
     tooltip: title,
     onPressed: action,
   );
-  Widget title(String label) =>
-      Text(label, style: Theme.of(context).textTheme.titleLarge);
   Widget popup(
     Map<String, VoidCallback> commands, {
     Widget? child,
@@ -64,6 +62,21 @@ extension _Browser on _HomeState {
         if (selected.isNotEmpty && editable)
           const SingleActivator(LogicalKeyboardKey.delete): () =>
               action('Delete'),
+        if (selected.isNotEmpty && editable)
+          SingleActivator(
+            LogicalKeyboardKey.keyX,
+            meta: Platform.isMacOS,
+            control: Platform.isWindows,
+          ): () =>
+              action('Move'),
+        if (editable)
+          SingleActivator(
+            LogicalKeyboardKey.keyN,
+            shift: true,
+            meta: Platform.isMacOS,
+            control: Platform.isWindows,
+          ): () =>
+              action('New folder'),
         if (selected.isNotEmpty)
           SingleActivator(
             LogicalKeyboardKey.keyC,
@@ -80,96 +93,71 @@ extension _Browser on _HomeState {
               action('Paste'),
       },
     };
-    return CallbackShortcuts(
-      bindings: shortcuts,
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          key: scaffold,
-          drawer: compact ? navigationDrawer() : null,
-          body: SafeArea(
-            child: Row(
-              children: [
-                if (!compact) ...[
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width < 980 ? 215 : 242,
-                    child: sidebar(),
-                  ),
-                  const VerticalDivider(width: 1),
-                ],
-                if (fullQueue)
-                  Expanded(child: transferList())
-                else
-                  Expanded(
-                    child: Column(
-                      children: [
-                        if (compact) compactHeader(),
-                        if (current == null)
-                          Expanded(child: welcome())
-                        else ...[
-                          if (!compact && tabs.length > 1) tabBar(),
-                          if (!compact) driveHeader(current!),
-                          const Divider(),
-                          if (!connected)
-                            Expanded(
-                              child: quietState(
-                                Icons.cloud_off_outlined,
-                                'Drive disconnected',
-                                'Your drive is saved. Choose Connect to browse its files again.',
-                              ),
-                            )
-                          else ...[
-                            if (compact) compactTools() else toolbar(),
-                            if (!compact &&
-                                (editable ||
-                                    selected.isNotEmpty ||
-                                    clipboard.isNotEmpty))
-                              commands(),
-                            if (mountedDrive)
-                              compact ? compactMount() : mountStatus(),
-                            Expanded(
-                              child: DropTarget(
-                                enable: editable,
-                                onDragEntered: (_) {
-                                  drag = true;
-                                  repaint();
-                                },
-                                onDragExited: (_) {
-                                  drag = false;
-                                  repaint();
-                                },
-                                onDragDone: (d) {
-                                  drag = false;
-                                  upload(d.files.map((f) => f.path).toList());
-                                },
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    listing(),
-                                    if (drag)
-                                      ColoredBox(
-                                        color: colors.secondaryContainer,
-                                        child: Center(
-                                          child: title('Drop to upload'),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                        const Divider(),
-                        if (transfers) transferList(),
-                        if (!short && !narrow) footer(),
-                      ],
+    return desktopDrops(
+      CallbackShortcuts(
+        bindings: shortcuts,
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            key: scaffold,
+            drawer: compact ? navigationDrawer() : null,
+            body: SafeArea(
+              child: Row(
+                children: [
+                  if (!compact) ...[
+                    SizedBox(
+                      width: MediaQuery.sizeOf(context).width < 980 ? 215 : 242,
+                      child: sidebar(),
                     ),
-                  ),
-                if (inspect && !fullQueue) ...[
-                  const VerticalDivider(width: 1),
-                  inspector(),
+                    const VerticalDivider(width: 1),
+                  ],
+                  if (fullQueue)
+                    Expanded(child: transferList())
+                  else
+                    Expanded(
+                      child: Column(
+                        children: [
+                          if (compact) compactHeader(),
+                          if (current == null)
+                            Expanded(child: welcome())
+                          else ...[
+                            if (!compact && tabs.length > 1) tabBar(),
+                            if (!compact) driveHeader(current!),
+                            const Divider(),
+                            if (!connected)
+                              Expanded(
+                                child: quietState(
+                                  Icons.cloud_off_outlined,
+                                  'Drive disconnected',
+                                  'Your drive is saved. Choose Connect to browse its files again.',
+                                ),
+                              )
+                            else ...[
+                              if (compact) compactTools() else toolbar(),
+                              if (!compact &&
+                                  (editable ||
+                                      selected.isNotEmpty ||
+                                      clipboard.isNotEmpty))
+                                commands(),
+                              if (mountedDrive)
+                                compact ? compactMount() : mountStatus(),
+                              Expanded(
+                                child: dropZone(current!, path, listing()),
+                              ),
+                            ],
+                          ],
+                          const Divider(),
+                          if (transfers) transferList(),
+                          if (!short && !narrow) footer(),
+                        ],
+                      ),
+                    ),
+                  if (inspect && !fullQueue) ...[
+                    const VerticalDivider(width: 1),
+                    inspector(),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -382,33 +370,39 @@ extension _Browser on _HomeState {
             scrollDirection: Axis.horizontal,
             children: [
               for (final c in tabs)
-                Material(
-                  color: c == current
-                      ? (style == Style.retro ? colors.primary : colors.surface)
-                      : Colors.transparent,
-                  child: InkWell(
-                    onTap: () => open(c),
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 14),
-                      child: Row(
-                        children: [
-                          Text(
-                            c.name,
-                            style: TextStyle(
-                              color: c == current && style == Style.retro
-                                  ? colors.onPrimary
-                                  : null,
+                dropZone(
+                  c,
+                  paths[c.id] ?? '',
+                  Material(
+                    color: c == current
+                        ? (style == Style.retro
+                              ? colors.primary
+                              : colors.surface)
+                        : Colors.transparent,
+                    child: InkWell(
+                      onTap: () => open(c),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 14),
+                        child: Row(
+                          children: [
+                            Text(
+                              c.name,
+                              style: TextStyle(
+                                color: c == current && style == Style.retro
+                                    ? colors.onPrimary
+                                    : null,
+                              ),
                             ),
-                          ),
-                          if (tabs.length > 1)
-                            icon(Icons.close, 'Close tab', () {
-                              tabs.remove(c);
-                              if (current == c) open(tabs.last);
-                              repaint();
-                            })
-                          else
-                            const SizedBox(width: 18),
-                        ],
+                            if (tabs.length > 1)
+                              icon(Icons.close, 'Close tab', () {
+                                tabs.remove(c);
+                                if (current == c) open(tabs.last);
+                                repaint();
+                              })
+                            else
+                              const SizedBox(width: 18),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -454,21 +448,29 @@ extension _Browser on _HomeState {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  TextButton(
-                    onPressed: () => navigate(''),
-                    child: const Text(
-                      'All files',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                  dropZone(
+                    current!,
+                    '',
+                    TextButton(
+                      onPressed: () => navigate(''),
+                      child: const Text(
+                        'All files',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
                   if (path.isNotEmpty)
                     for (final part in path.split('/').indexed) ...[
                       const Icon(Icons.chevron_right, size: 14),
-                      TextButton(
-                        onPressed: () => navigate(
-                          path.split('/').take(part.$1 + 1).join('/'),
+                      dropZone(
+                        current!,
+                        path.split('/').take(part.$1 + 1).join('/'),
+                        TextButton(
+                          onPressed: () => navigate(
+                            path.split('/').take(part.$1 + 1).join('/'),
+                          ),
+                          child: Text(part.$2),
                         ),
-                        child: Text(part.$2),
                       ),
                     ],
                 ],
@@ -544,13 +546,17 @@ extension _Browser on _HomeState {
     },
   );
   Future<void> pickFiles() async {
+    final target = (current!, path);
     final files = await openFiles();
-    if (files.isNotEmpty) upload(files.map((e) => e.path).toList());
+    if (files.isNotEmpty && mounted) {
+      upload(files.map((e) => e.path).toList(), target);
+    }
   }
 
   Future<void> pickFolder() async {
+    final target = (current!, path);
     final folder = await getDirectoryPath();
-    if (folder != null) upload([folder]);
+    if (folder != null && mounted) upload([folder], target);
   }
 
   List<String> get operations => [
@@ -619,9 +625,7 @@ extension _Browser on _HomeState {
               : '$pending pending writes   ·   ${disk["erroredFiles"]} failed   ·   ${bytes(disk["bytesUsed"])} cached',
         ),
         subtitle: Text(
-          current!.readOnly
-              ? 'This volume is mounted read only.'
-              : 'Edit files in the mounted volume or eject to edit here.',
+          current!.readOnly ? 'This volume is mounted read only.' : 'Drop files here or in the volume. Wait for writes before ejecting.',
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -713,6 +717,8 @@ extension _Browser on _HomeState {
       );
     }
     final roomy = MediaQuery.sizeOf(context).width >= 1040;
+    // Share a single snapshot across visible rows, even after Select All.
+    late final selection = selected.toList(growable: false);
     Widget cell(BuildContext ctx, int i) {
       final row = rows[i];
       final bool dir = row['IsDir'];
@@ -771,173 +777,180 @@ extension _Browser on _HomeState {
         textAlign: grid ? TextAlign.center : null,
         maxLines: grid ? 2 : 1,
       );
-      return Material(
-        color: tick
-            ? colors.secondaryContainer
-            : !grid && inspect && i.isOdd
-            ? colors.onSurface.withValues(alpha: night ? .04 : .025)
-            : Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            searchFocus.unfocus();
-            final keys = HardwareKeyboard.instance;
-            if (!keys.isControlPressed &&
-                !keys.isMetaPressed &&
-                !keys.isShiftPressed) {
-              if (direct || (compact && dir)) {
-                preview(row);
-                return;
+      return dragItem(
+        row,
+        tick && selected.length > 1 ? selection : [row],
+        Material(
+          color: tick
+              ? colors.secondaryContainer
+              : !grid && inspect && i.isOdd
+              ? colors.onSurface.withValues(alpha: night ? .04 : .025)
+              : Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              searchFocus.unfocus();
+              final keys = HardwareKeyboard.instance;
+              if (!keys.isControlPressed &&
+                  !keys.isMetaPressed &&
+                  !keys.isShiftPressed) {
+                if (direct || (compact && dir)) {
+                  preview(row);
+                  return;
+                }
+                selected.clear();
               }
-              selected.clear();
-            }
-            if (!selected.remove(row)) selected.add(row);
-            repaint();
-          },
-          onLongPress: () {
-            if (!selected.remove(row)) selected.add(row);
-            repaint();
-          },
-          onDoubleTap: direct || (compact && dir) ? null : () => preview(row),
-          hoverColor: colors.onSurface.withValues(alpha: .05),
-          onSecondaryTapDown: (e) async {
-            if (!tick) {
-              selected
-                ..clear()
-                ..add(row);
+              if (!selected.remove(row)) selected.add(row);
               repaint();
-            }
-            final origin = e.globalPosition;
-            final op = await showMenu<String>(
-              context: context,
-              position: RelativeRect.fromSize(
-                origin & Size.zero,
-                MediaQuery.sizeOf(context),
-              ),
-              items: [
-                for (final name in ['Open', ...operations])
-                  PopupMenuItem(value: name, child: Text(name)),
-              ],
-            );
-            if (op == 'Open') {
-              preview(row);
-            } else if (op != null) {
-              action(op);
-            }
-          },
-          child: grid
-              ? Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      height: 70,
-                      child: Center(
-                        child:
-                            (image && row['Size'] > 0 && row['Size'] <= 2000000)
-                            ? SizedBox(
-                                height: 70,
-                                child: FutureBuilder<Uint8List>(
-                                  future: thumbnail(
-                                    '${current!.id}/${row["Path"]}/${row["ModTime"]}',
-                                    () => chunk(
-                                      engine,
-                                      current!,
-                                      row['Path'],
-                                      0,
-                                      row['Size'],
-                                    ),
-                                  ),
-                                  builder: (_, s) => s.hasData
-                                      ? Image.memory(
-                                          s.data!,
-                                          cacheWidth: 160,
-                                          errorBuilder: (_, _, _) => glyph,
-                                        )
-                                      : glyph,
-                                ),
-                              )
-                            : glyph,
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    SizedBox(
-                      height: 36,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        child: label,
-                      ),
-                    ),
-                  ],
-                )
-              : Padding(
-                  padding: EdgeInsets.symmetric(horizontal: narrow ? 12 : 20),
-                  child: Row(
+            },
+            onLongPress: () {
+              if (!selected.remove(row)) selected.add(row);
+              repaint();
+            },
+            onDoubleTap: direct || (compact && dir) ? null : () => preview(row),
+            hoverColor: colors.onSurface.withValues(alpha: .05),
+            onSecondaryTapDown: (e) async {
+              if (!tick) {
+                selected
+                  ..clear()
+                  ..add(row);
+                repaint();
+              }
+              final origin = e.globalPosition;
+              final op = await showMenu<String>(
+                context: context,
+                position: RelativeRect.fromSize(
+                  origin & Size.zero,
+                  MediaQuery.sizeOf(context),
+                ),
+                items: [
+                  for (final name in ['Open', ...operations])
+                    PopupMenuItem(value: name, child: Text(name)),
+                ],
+              );
+              if (op == 'Open') {
+                preview(row);
+              } else if (op != null) {
+                action(op);
+              }
+            },
+            child: grid
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      SizedBox(width: 26, child: glyph),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 16),
-                          child: narrow
-                              ? Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    label,
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '${dir ? "Folder" : bytes(row["Size"])}  ·  $date',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: secondary.copyWith(fontSize: 12),
+                      SizedBox(
+                        height: 70,
+                        child: Center(
+                          child:
+                              (image &&
+                                  row['Size'] > 0 &&
+                                  row['Size'] <= 2000000)
+                              ? SizedBox(
+                                  height: 70,
+                                  child: FutureBuilder<Uint8List>(
+                                    future: thumbnail(
+                                      '${current!.id}/${row["Path"]}/${row["ModTime"]}',
+                                      () => chunk(
+                                        engine,
+                                        current!,
+                                        row['Path'],
+                                        0,
+                                        row['Size'],
+                                      ),
                                     ),
-                                  ],
+                                    builder: (_, s) => s.hasData
+                                        ? Image.memory(
+                                            s.data!,
+                                            cacheWidth: 160,
+                                            errorBuilder: (_, _, _) => glyph,
+                                          )
+                                        : glyph,
+                                  ),
                                 )
-                              : label,
+                              : glyph,
                         ),
                       ),
-                      if (narrow)
-                        icon(
-                          tick ? Icons.check_circle : Icons.circle_outlined,
-                          tick ? 'Deselect' : 'Select',
-                          () {
-                            if (!selected.remove(row)) selected.add(row);
-                            repaint();
-                          },
-                        )
-                      else ...[
-                        if (roomy)
+                      const SizedBox(height: 9),
+                      SizedBox(
+                        height: 36,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: label,
+                        ),
+                      ),
+                    ],
+                  )
+                : Padding(
+                    padding: EdgeInsets.symmetric(horizontal: narrow ? 12 : 20),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 26, child: glyph),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 16),
+                            child: narrow
+                                ? Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      label,
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${dir ? "Folder" : bytes(row["Size"])}  ·  $date',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: secondary.copyWith(fontSize: 12),
+                                      ),
+                                    ],
+                                  )
+                                : label,
+                          ),
+                        ),
+                        if (narrow)
+                          icon(
+                            tick ? Icons.check_circle : Icons.circle_outlined,
+                            tick ? 'Deselect' : 'Select',
+                            () {
+                              if (!selected.remove(row)) selected.add(row);
+                              repaint();
+                            },
+                          )
+                        else ...[
+                          if (roomy)
+                            SizedBox(
+                              width: 115,
+                              child: Text(
+                                dir
+                                    ? 'Folder'
+                                    : ext.isEmpty
+                                    ? 'File'
+                                    : ext.substring(1).toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: secondary,
+                              ),
+                            ),
                           SizedBox(
-                            width: 115,
+                            width: 103,
                             child: Text(
-                              dir
-                                  ? 'Folder'
-                                  : ext.isEmpty
-                                  ? 'File'
-                                  : ext.substring(1).toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              dir ? '—' : bytes(row['Size']),
                               style: secondary,
                             ),
                           ),
-                        SizedBox(
-                          width: 103,
-                          child: Text(
-                            dir ? '—' : bytes(row['Size']),
-                            style: secondary,
+                          SizedBox(
+                            width: 125,
+                            child: Text(
+                              date,
+                              style: secondary,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                        SizedBox(
-                          width: 125,
-                          child: Text(
-                            date,
-                            style: secondary,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
+          ),
         ),
       );
     }
@@ -1067,6 +1080,9 @@ extension _Browser on _HomeState {
                     final rate =
                         '${bytes(j["speed"] ?? 0)}/s${remaining(j["eta"])}';
                     final status = '${j["state"]}   ${j["detail"] ?? ""}';
+                    final destination = j['to'] == null
+                        ? j['target'] ?? 'Destination unavailable'
+                        : '${drives.where((d) => d.id == j["to"]).firstOrNull?.name ?? "Removed drive"} / ${j["target"]}';
                     final progress = j['state'] == 'Copying'
                         ? LinearProgressIndicator(
                             value: total == 0
@@ -1075,12 +1091,15 @@ extension _Browser on _HomeState {
                           )
                         : null;
                     return ListTile(
-                      title: Text(
-                        narrow
-                            ? p.basename(j["source"])
-                            : '${p.basename(j["source"])}   ·   $status',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      title: Tooltip(
+                        message: '$status\n$destination',
+                        child: Text(
+                          narrow
+                              ? p.basename(j["source"])
+                              : '${p.basename(j["source"])}   ·   $status',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                       subtitle: narrow
                           ? Column(
@@ -1093,7 +1112,19 @@ extension _Browser on _HomeState {
                                 ?progress,
                               ],
                             )
-                          : progress,
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  destination,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: secondary,
+                                ),
+                                ?progress,
+                              ],
+                            ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [

@@ -120,7 +120,6 @@ class Connection {
     }
     if (linked &&
         (provider != Provider.r2 ||
-            !readOnly ||
             !RegExp(
               r'^[a-zA-Z0-9_][a-zA-Z0-9_. -]{0,127}$',
             ).hasMatch(localProfile) ||

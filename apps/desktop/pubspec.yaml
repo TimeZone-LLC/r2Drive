@@ -1,7 +1,7 @@
 name: r2drive
 description: "A desktop file manager for mounted cloud storage."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 0.4.0+8
+version: 0.5.0+9
 environment:
   sdk: ^3.13.7
 dependencies:

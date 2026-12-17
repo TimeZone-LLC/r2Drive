@@ -8,7 +8,7 @@ The app starts rclone with an empty configuration and verifies the setting befor
 
 Credentials are available to the running application while it is unlocked. Disk caches, SSH host pins, native previews, clipboard contents and OS file history are outside the encrypted vault. Do not use a shared desktop account. Enable FileVault or BitLocker.
 
-The optional Mac link helper stages only the profile name, R2 account ID and bucket in a user-only file until the next launch. r2Drive encrypts that reference in its vault and deletes the staging file. A separate rclone process reads your existing rclone configuration and serves that bucket read-only over a private Unix socket. Disconnecting releases that process. The existing rclone configuration remains subject to its own permissions. The link never goes into a share or web sync snapshot. Disconnecting does not revoke credentials or invalidate previously issued signed URLs.
+The optional Mac link helper stages only the profile name, R2 account ID and bucket in a user-only file until the next launch. r2Drive encrypts that reference in its vault and deletes the staging file. A separate rclone process reads your existing rclone configuration and serves that bucket over a private Unix socket. The link defaults to read-only. Enabling writes requires confirmation after ejecting and finishing transfers. The setting persists in the local vault. Provider permissions still apply. Disconnecting releases that process. The existing rclone configuration remains subject to its own permissions. The link never goes into a share or web sync snapshot. Disconnecting does not revoke credentials or invalidate previously issued signed URLs.
 
 ## Mac App Store transfers
 

@@ -9,6 +9,8 @@ import 'package:web/web.dart' as web;
 
 @JS('cloud')
 external JSPromise<JSString> cloud(JSString op, JSString args);
+@JS('onDriveDrop')
+external set onDriveDrop(JSFunction handler);
 void main() {
   Jaspr.initializeApp();
   runApp(const Workspace(), attachTo: '#workspace');
@@ -40,6 +42,9 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void initState() {
     super.initState();
+    onDriveDrop = ((JSString prefix) {
+      if (canDrop) upload(prefix.toDart, drop: true);
+    }).toJS;
     mode = web.window.localStorage.getItem('mode') ?? 'System';
     apply(web.window.localStorage.getItem('look') ?? theme);
   }
@@ -425,10 +430,36 @@ class _WorkspaceState extends State<Workspace> {
           ], classes: open ? 'file-actions expanded' : 'file-actions'),
         ],
       ],
+      attributes: {if (folder && canDrop) 'data-drop-path': key},
       classes: folder ? 'entry folder' : 'entry',
       key: ValueKey(key),
     );
   }
+
+  bool get canDrop =>
+      !busy &&
+      selected != null &&
+      selected!['readOnly'] != true &&
+      preview.isEmpty &&
+      !adding &&
+      !showThemes;
+
+  void upload(String destination, {bool drop = false}) => run(() async {
+    final drive = selected!;
+    if (drive['readOnly'] == true || !destination.startsWith(path)) return;
+    if (!web.window.confirm(
+      'Upload to ${drive["name"]} / $destination? Existing files will be skipped.',
+    ))
+      return;
+    final result = await call('upload', {
+      'id': drive['id'],
+      'path': destination,
+      'drop': drop,
+      'existing': [for (final item in items) item['path']],
+    });
+    await list(drive, path);
+    notice = '${result["uploaded"]} uploaded, ${result["skipped"]} skipped.';
+  });
 
   List<Component> files() {
     final writable = selected!['readOnly'] != true;
@@ -490,6 +521,11 @@ class _WorkspaceState extends State<Workspace> {
       if (preview.isNotEmpty) previewDialog(),
       if (writable)
         div([
+          p([
+            Component.text(
+              'Drop files or folders here, or drop onto a folder in the list.',
+            ),
+          ]),
           input(
             id: 'files',
             key: ValueKey(path),
@@ -497,23 +533,7 @@ class _WorkspaceState extends State<Workspace> {
             attributes: {'multiple': '', 'aria-label': 'Files to upload'},
           ),
           actions([
-            btn(
-              'Upload selected files',
-              () => run(() async {
-                if (!web.window.confirm(
-                  'Upload to this folder? Existing files will be skipped.',
-                ))
-                  return;
-                final result = await call('upload', {
-                  ...request(path),
-                  'existing': [for (final item in items) item['path']],
-                });
-                await list(selected!, path);
-                notice =
-                    '${result["uploaded"]} uploaded, ${result["skipped"]} skipped.';
-              }),
-              primary: true,
-            ),
+            btn('Upload selected files', () => upload(path), primary: true),
           ]),
         ], classes: showUpload ? 'upload expanded' : 'upload'),
       if (matches.isEmpty)
@@ -603,6 +623,7 @@ class _WorkspaceState extends State<Workspace> {
               : selected == null
               ? home()
               : files(),
+          attributes: {if (canDrop) 'data-drop-path': path},
           classes: drives == null
               ? 'panel vault'
               : selected == null

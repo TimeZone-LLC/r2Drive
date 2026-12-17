@@ -8,6 +8,13 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart'
+    show
+        HitTestResult,
+        ImmediateMultiDragGestureRecognizer,
+        GestureMultiDragStartCallback,
+        PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderMetaData;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Provider;
 import 'package:launch_at_startup/launch_at_startup.dart';
@@ -31,6 +38,7 @@ import 'vault.dart';
 import 'sync.dart';
 
 part 'browser.dart';
+part 'drops.dart';
 part 'adaptive.dart';
 part 'workspace.dart';
 
@@ -161,11 +169,12 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
       grid = false,
       ascending = true,
       transfers = false,
-      drag = false,
       recursive = false;
   String? startupError, error;
   String sort = 'Name';
   int generation = 0;
+  _Destination? hover;
+  bool refreshingVolume = false;
   Timer? timer;
   final stats = <String, Json>{};
   bool checking = false;
@@ -177,7 +186,7 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
   bool get editable =>
       connected &&
       !current!.readOnly &&
-      !mountedDrive &&
+      !engine.busy.contains(current!.id) &&
       !changing.contains(current!.id);
   Style get style => ref.read(appearance);
   ColorScheme get colors => Theme.of(context).colorScheme;
@@ -248,12 +257,10 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
       if (settings["rate"] != null) {
         await engine.call("core/bwlimit", {"rate": settings["rate"]});
       }
-      queue = Transfers(
-        engine,
-        vault,
-        drives,
-        () => navigate(path, remember: false),
-      )..addListener(repaint);
+      queue = Transfers(engine, vault, drives, () {
+        thumbs.clear();
+        navigate(path, remember: false);
+      })..addListener(repaint);
       if (services == null) {
         await trayManager.setIcon(
           Platform.isWindows ? 'assets/drive.ico' : 'assets/drive.png',
@@ -545,7 +552,9 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
       for (final c
           in drives.where((c) => engine.mounts.containsKey(c.id)).toList()) {
         try {
-          if (timer!.tick % 5 == 0 && await engine.reconcile(c)) {
+          if (!queue.busy(c) &&
+              timer!.tick % 5 == 0 &&
+              await engine.reconcile(c)) {
             if (settings[c.id] != null) settings[c.id]['active'] = false;
             stats.remove(c.id);
             persist();
@@ -553,6 +562,9 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
             continue;
           }
           stats[c.id] = await engine.status(c);
+          if (current == c && timer!.tick % 4 == 0) {
+            unawaited(refreshVolume(c));
+          }
         } catch (_) {
           stats.remove(c.id);
         }
@@ -560,6 +572,52 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
       }
     } finally {
       checking = false;
+    }
+  }
+
+  // Poll only the visible directory. Keep selections and the list's scroll
+  // position when a file is created by Finder or Explorer.
+  Future<void> refreshVolume(Connection c) async {
+    if (loading ||
+        refreshingVolume ||
+        recursive ||
+        fullQueue ||
+        !mounted ||
+        !mountedDrive ||
+        queue.busy(c) ||
+        hover != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final token = generation;
+    refreshingVolume = true;
+    try {
+      final rows = await engine.list(c, path);
+      if (!mounted || token != generation || !mountedDrive || hover != null) {
+        return;
+      }
+      final old = {for (final row in items) row['Path']: row};
+      if (items.length == rows.length &&
+          rows.every((row) {
+            final prior = old[row['Path']];
+            return prior != null &&
+                prior['ModTime'] == row['ModTime'] &&
+                prior['Size'] == row['Size'] &&
+                prior['IsDir'] == row['IsDir'];
+          })) {
+        return;
+      }
+      final keep = selected.map((row) => row['Path']).toSet();
+      items = rows;
+      selected
+        ..clear()
+        ..addAll(rows.where((r) => keep.contains(r['Path'])));
+      error = null;
+      repaint();
+    } on Exception {
+      // A failed background refresh must not clear the current selection.
+    } finally {
+      refreshingVolume = false;
     }
   }
 
@@ -577,9 +635,11 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
     );
     settings[c.id] = {...opts, 'active': true};
     persist();
+    if (current == c) await navigate(path, remember: false);
   }
 
   Future<void> eject(Connection c) async {
+    if (queue.busy(c)) throw EngineError('Finish transfers before ejecting.');
     await engine.eject(c);
     if (settings[c.id] != null) settings[c.id]['active'] = false;
     stats.remove(c.id);
@@ -590,11 +650,56 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
     if (offline(c) || changing.contains(c.id)) return;
     if (engine.mounts.containsKey(c.id)) {
       await eject(c);
+      if (current == c) await navigate(path, remember: false);
       return;
     }
     final options = await mountSettings(context, c, settings[c.id] ?? {});
     if (options != null) await mount(c, options);
   });
+  void changeAccess(Connection c) => guard(() async {
+    if (c.sample || macStore && c.linked || !changing.add(c.id)) return;
+    repaint();
+    try {
+      if (engine.mounts.containsKey(c.id) ||
+          engine.busy.contains(c.id) ||
+          queue.busy(c) ||
+          (current == c && loading)) {
+        throw EngineError(
+          'Finish transfers and eject the drive before changing access.',
+        );
+      }
+      if (c.readOnly &&
+          !await confirm(
+            context,
+            'Allow changes to ${c.name}?',
+            'r2Drive and apps using its mounted volume will be able to create, replace, move and delete files in ${c.bucket.isEmpty ? c.name : c.bucket}. Your provider must also allow writes. This setting is saved on this computer.',
+            'Enable writes',
+          )) {
+        return;
+      }
+      final replacement = Connection.from({...c.json, 'readOnly': !c.readOnly});
+      await engine.forget(c);
+      drives[drives.indexOf(c)] = replacement;
+      final tab = tabs.indexOf(c);
+      if (tab >= 0) tabs[tab] = replacement;
+      for (final entries in [history, forward]) {
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].$1 == c) entries[i] = (replacement, entries[i].$2);
+        }
+      }
+      if (cut == c) {
+        cut = null;
+        clipboard = [];
+      }
+      if (current == c) current = replacement;
+      persist();
+      if (current == replacement) await navigate(path, remember: false);
+    } finally {
+      changing.remove(c.id);
+      repaint();
+    }
+  });
+
   void openSample() {
     if (!macStore) return;
     const sample = Connection.sample();
@@ -758,25 +863,19 @@ class _HomeState extends ConsumerState<Home> with WindowListener, TrayListener {
     }
   }
 
-  void upload(List<String> files) => guard(() async {
-    final c = current!;
-    engine.writable(c);
-    final folder = path;
-    final batch = <TransferRequest>[];
-    for (final file in files) {
-      final target = child(folder, p.basename(file));
-      batch.add(
-        TransferRequest(
-          null,
-          file,
-          c,
-          target,
-          directory: await FileSystemEntity.isDirectory(file),
-        ),
-      );
+  void upload(List<String> files, _Destination dest) => guard(() async {
+    final (drive, folder) = dest;
+    final problem = dropProblem(drive);
+    if (problem != null) throw EngineError(problem);
+    final batch = await queue.uploads(files, drive, folder);
+    if (!mounted) return;
+    if (dropProblem(drive) != null) {
+      throw EngineError('Drive access changed. Try the drop again.');
     }
     queue.enqueue(batch);
-    setState(() => transfers = true);
+    scaffold.currentState?.closeDrawer();
+    transfers = true;
+    repaint();
   });
   void download({Connection? drive, Json? item}) => guard(() async {
     final c = drive ?? current!;

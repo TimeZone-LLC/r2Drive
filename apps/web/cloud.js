@@ -4,6 +4,9 @@ import {S3Client, ListObjectsV2Command, GetObjectCommand, DeleteObjectCommand} f
 import {Upload} from '@aws-sdk/lib-storage'
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner'
 
+import {installDrops, takeDrop, walkEntries} from './drop.js'
+
+installDrops()
 const pb = new PocketBase(location.origin, new BaseAuthStore())
 const format = 'r2drive-sync-v1'
 const b64 = a => sodium.to_base64(a,sodium.base64_variants.ORIGINAL)
@@ -85,9 +88,11 @@ async function run(op,arg){
   if(op==='upload'){
     let uploaded=0, skipped=0
     const existing=new Set(arg.existing)
-    for(const file of document.querySelector('#files').files){
-      if(existing.has(arg.path+file.name)){skipped++;continue}
-      const params={Bucket,Key:arg.path+file.name,Body:file,IfNoneMatch:'*',ContentType:file.type||'application/octet-stream'}
+    const files = arg.drop ? takeDrop() : Array.from(document.querySelector('#files').files)
+    for await (const {path,file} of walkEntries(files)){
+      activity()
+      if(existing.has(arg.path+path)){skipped++;continue}
+      const params={Bucket,Key:arg.path+path,Body:file,IfNoneMatch:'*',ContentType:file.type||'application/octet-stream'}
       try {
         await new Upload({client,params,queueSize:3}).done()
         existing.add(params.Key)

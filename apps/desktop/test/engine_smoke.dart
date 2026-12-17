@@ -20,13 +20,14 @@ Future<void> main() async {
     '--auth-key',
     'example,example-secret',
   ]);
+  late Connection c;
   try {
     final line = await server.stderr
         .transform(const SystemEncoding().decoder)
         .firstWhere((l) => l.contains('127.0.0.1'))
         .timeout(const Duration(seconds: 5));
     final host = RegExp(r'http://127.0.0.1:\d+').firstMatch(line)!.group(0)!;
-    final c = Connection(
+    c = Connection(
       id: newId(),
       provider: Provider.s3,
       name: 'Smoke',
@@ -87,6 +88,108 @@ Future<void> main() async {
       await e.change(c, 'deletefile', 'large.bin');
       stdout.writeln('128 MiB transfer and nonzero preview range passed');
     }
+    Future<void> exerciseFiles({String? point}) async {
+      final source = Directory('${d.path}/Drop')..createSync();
+      Directory('${source.path}/empty').createSync();
+      Directory('${source.path}/nested').createSync();
+      File('${source.path}/nested/notes ü.txt').writeAsStringSync('dropped');
+      await e.change(c, 'mkdir', 'Inbox');
+      await check(
+        await e.transfer(null, source.path, c, 'Inbox/Drop', directory: true),
+      );
+      await check(
+        await e.transfer(
+          c,
+          'Inbox/Drop',
+          c,
+          'Inbox/Moved',
+          directory: true,
+          move: true,
+        ),
+      );
+      if ((await e.list(c, 'Inbox')).any((r) => r['Name'] == 'Drop')) {
+        throw StateError('Move left the source folder behind');
+      }
+      await check(
+        await e.transfer(
+          c,
+          'Inbox/Moved',
+          c,
+          'Inbox/Drop',
+          directory: true,
+          move: true,
+        ),
+      );
+      final rows = await e.list(c, 'Inbox/Drop', recursive: true);
+      if (!rows.any((r) => r['Path'] == 'Inbox/Drop/nested/notes ü.txt') ||
+          !rows.any((r) => r['Path'] == 'Inbox/Drop/empty' && r['IsDir'])) {
+        throw StateError('Dropped tree differs: $rows');
+      }
+      await check(
+        await e.transfer(
+          c,
+          'Inbox/Drop/nested/notes ü.txt',
+          c,
+          'Inbox/Drop/renamed.txt',
+          move: true,
+        ),
+      );
+      await check(
+        await e.transfer(c, 'Inbox/Drop/renamed.txt', c, 'Inbox/copy.txt'),
+      );
+      final download = '${d.path}/read-back.txt';
+      await check(await e.transfer(c, 'Inbox/copy.txt', null, download));
+      if (File(download).readAsStringSync() != 'dropped') {
+        throw StateError('Download differs');
+      }
+      File(download).deleteSync();
+      if (point != null) {
+        if (await File('$point/Inbox/copy.txt').readAsString() != 'dropped') {
+          throw StateError('UI upload invisible on mount');
+        }
+        await File('$point/Inbox/native.txt')
+            .writeAsString('from Finder', flush: true);
+        if (!(await e.list(c, 'Inbox')).any((r) => r['Name'] == 'native.txt')) {
+          throw StateError('Mounted write invisible in browser');
+        }
+        await e.flush(c);
+        for (var i = 0; i < 60; i++) {
+          if (await File('${store.path}/Inbox/native.txt').exists() &&
+              await File('${store.path}/Inbox/copy.txt').exists()) {
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+        if (await File('${store.path}/Inbox/native.txt').readAsString() !=
+                'from Finder' ||
+            await File('${store.path}/Inbox/copy.txt').readAsString() !=
+                'dropped') {
+          throw StateError('Cloud write mismatch');
+        }
+        await e.change(c, 'deletefile', 'Inbox/native.txt');
+      }
+      await e.change(c, 'deletefile', 'Inbox/copy.txt');
+      await e.change(c, 'deletefile', 'Inbox/Drop/renamed.txt');
+      for (final dir in [
+        'Inbox/Drop/empty',
+        'Inbox/Drop/nested',
+        'Inbox/Drop',
+        'Inbox',
+      ]) {
+        if ((await e.list(c, parent(dir))).any((r) => r['Path'] == dir)) {
+          final files = await e.list(c, dir);
+          for (final item in files.where((r) => r['Name'].startsWith('._'))) {
+            await e.change(c, 'deletefile', item['Path']);
+          }
+          await e.change(c, 'rmdir', dir);
+        }
+      }
+      stdout.writeln(
+        'Folder upload, empty folders, rename, copy, download and delete passed (mounted=${point != null})',
+      );
+    }
+
+    await exerciseFiles();
     if (Platform.environment['R2DRIVE_MOUNT_TEST'] == '1') {
       final letter = Platform.isWindows ? driveLetters().first : '';
       await e.mount(c, letter);
@@ -95,6 +198,7 @@ Future<void> main() async {
       if (File('$point/test.txt').readAsStringSync() != 'Hello r2Drive') {
         throw StateError('Volume read failed');
       }
+      await exerciseFiles(point: point);
       await File('$point/created.txt')
           .writeAsString('Mounted file', flush: true);
       var blocked = false;
@@ -160,6 +264,16 @@ Future<void> main() async {
     await e.forget(c);
     stdout.writeln('Round trip passed');
   } finally {
+    if (e.mounts.containsKey(c.id)) {
+      await e.flush(c);
+      for (var i = 0; i < 12 && e.mounts.containsKey(c.id); i++) {
+        try {
+          await e.eject(c);
+        } on EngineError {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+    }
     if (e.mounts.isNotEmpty) {
       throw StateError("Fixture is still mounted at ${e.mounts.values}");
     }

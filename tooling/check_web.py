@@ -177,6 +177,14 @@ def exercise(origin, endpoint):
         click("Upload selected files")
         page.get_by_text("0 uploaded, 1 skipped.").wait_for()
         assert s3.get_object(Bucket="bucket",Key="upload.txt")["Body"].read() == b"web upload"
+        page.locator(".panel.wide").evaluate('''el => {
+            const dataTransfer = new DataTransfer()
+            dataTransfer.items.add(new File(["drop content"],"dropped.txt"))
+            for (const type of ["dragover","drop"])
+                el.dispatchEvent(new DragEvent(type,{dataTransfer,bubbles:true,cancelable:true}))
+        }''')
+        page.get_by_text("dropped.txt",exact=True).wait_for()
+        assert s3.get_object(Bucket="bucket",Key="dropped.txt")["Body"].read() == b"drop content"
         click("Lock")
         page.get_by_text("Unlock",exact=True).wait_for()
         if os.getenv("TEST_DESKTOP_SYNC") == "1":

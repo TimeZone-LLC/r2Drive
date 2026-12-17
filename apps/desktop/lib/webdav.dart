@@ -65,6 +65,17 @@ class LocalVolume {
       } finally {
         client.close(force: true);
       }
+      await engine.call('config/create', {
+        'name': engine.volumeRemote(c),
+        'type': 'webdav',
+        'parameters': {
+          'url': uri.toString(),
+          'user': 'drive',
+          'pass': password,
+          'vendor': 'other',
+        },
+        'opt': {'obscure': true, 'nonInteractive': true},
+      });
       // mount_webdav requires a terminal. Pass only the temporary loopback password, over stdin.
       final process = await Process.start(
         '/usr/bin/script',
@@ -114,6 +125,7 @@ class LocalVolume {
     } catch (_) {
       if (!await volume.isMounted()) {
         await volume.stop();
+        await engine.call('config/delete', {'name': engine.volumeRemote(c)});
       }
       rethrow;
     }

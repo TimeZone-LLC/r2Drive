@@ -64,7 +64,7 @@ To build from the included files, run `docker compose -f server/compose.yaml up 
 For offline installation, place the matching image archive in the extracted directory. Substitute the release version and your host CPU below. The image name includes both. Run these commands in a POSIX shell.
 
 ```sh
-version=0.4.0
+version=0.5.0
 arch=amd64  # or arm64
 docker load -i "r2Drive-server-linux-$arch.tar.gz"
 export R2DRIVE_IMAGE="r2drive-server:$version-$arch"
@@ -80,7 +80,7 @@ The workflow lives in `.github/workflows/check.yml`. It runs after these files a
 1. A branch push, pull request or manual run validates the version, packaging tests and shell scripts. Native hosted runners build Mac and Windows releases. Ubuntu builds the browser assets, then builds two server images **from the packaged web kit**. The x64 job runs Chromium against the packaged assets with disposable storage.
 2. Under **Actions → r2Drive → Run workflow**, enable **mounts** for the extra driver tests. These use temporary data and may require OS capabilities unavailable on hosted runners. Always run the interactive checks below before public distribution.
 3. Download the individual `package-*` artifacts or the combined `r2Drive-<version>` artifact. The combined job verifies every digest, ZIP structure and image platform. Workflow artifacts are kept for 14 days, subject to repository policy.
-4. To prepare a release, update the app version and increment the build number in `apps/desktop/pubspec.yaml`, update documentation, and review a successful run on that commit. A pushed tag such as `v0.4.0` must match `0.4.0+8` without the build number. A matching tag push builds the full set and creates a **draft prerelease**. Manual runs and branch pushes cannot publish. The draft job alone has repository write access. It uses GitHub's job token and uploads the verified assets without checking out app code. No store uploads or registry pushes occur.
+4. To prepare a release, update the app version and increment the build number in `apps/desktop/pubspec.yaml`, update documentation, and review a successful run on that commit. A pushed tag such as `v0.5.0` must match `0.5.0+9` without the build number. A matching tag push builds the full set and creates a **draft prerelease**. Manual runs and branch pushes cannot publish. The draft job alone has repository write access. It uses GitHub's job token and uploads the verified assets without checking out app code. No store uploads or registry pushes occur.
 5. Check the draft before publishing manually. A repeat tag job will not replace an existing release. If creation was interrupted, inspect the draft and its attachments before retrying. Never move a published version tag to a different commit.
 
 Protect release tags and restrict who can change workflows. A GitHub organization may need to allow the listed actions and release creation. No signing keys or cloud provider credentials are needed for these preview builds.
@@ -93,7 +93,7 @@ Flutter SDK and Pub caches are separated by platform and pinned toolchain. Lockf
 
 ```sh
 python3 -m unittest discover -s tooling -p 'test_*.py'
-python3 tooling/release.py version --tag v0.4.0
+python3 tooling/release.py version --tag v0.5.0
 apps/web/build.sh
 python3 tooling/release.py web
 docker compose -f server/compose.yaml config --quiet

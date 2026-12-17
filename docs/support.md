@@ -13,6 +13,8 @@ In the Mac App Store edition, choose **Open sample drive** on the welcome screen
 3. For browsing, choose **Read only in r2Drive** and use a provider credential with read-only permissions.
 4. Select **Test and save**. Open a folder and click a file to preview it.
 
+In the 0.5 developer preview, drop files or folders on the open folder, a folder row or a drive in the sidebar. For read-only drives, finish transfers and eject any volume before using **Drive options → Enable writes**. This cannot grant permission at your provider. In direct desktop builds you can also drop onto the mounted drive in Finder or Explorer. Check pending writes before ejecting.
+
 The Mac App Store edition browses files inside r2Drive and does not mount volumes in Finder. No r2Drive account or subscription is required. Your provider may charge for storage, requests and transfers.
 
 ## Common questions

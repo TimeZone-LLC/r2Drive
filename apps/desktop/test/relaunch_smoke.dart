@@ -95,6 +95,12 @@ Future<void> main(List<String> arguments) async {
           replacement.volumes[drive.id]?.attached != true) {
         throw StateError('Did not recover volume');
       }
+      if (!(await replacement.list(
+        drive,
+        '',
+      )).any((row) => row['Name'] == 'pending.txt')) {
+        throw StateError('Mounted UI failed to reconnect');
+      }
       final target = File('${store.path}/pending.txt');
       for (var i = 0; i < 100; i++) {
         if (target.existsSync() &&

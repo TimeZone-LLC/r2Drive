@@ -57,6 +57,35 @@ void main() {
     queue.clearHistory();
     expect(vault.loadJobs(), isEmpty);
   });
+  test(
+    'Mounted sources preserve drive identity and reject recursive drops',
+    () async {
+      final queue = Transfers(engine, vault, [c], () {});
+      final root = await Directory('${folder.path}/mounted').create();
+      final tree = await Directory('${root.path}/album').create();
+      final file = await File('${tree.path}/notes.txt')
+          .writeAsString('fixture');
+      engine.mounts[c.id] = root.path;
+      final uploads = await queue.uploads([file.path, file.path], c, 'inbox');
+      expect(uploads.single.from, same(c));
+      expect(uploads.single.source, 'album/notes.txt');
+      expect(uploads.single.target, 'inbox/notes.txt');
+      expect(uploads.single.move, isFalse);
+      for (final parent in [root, folder]) {
+        await expectLater(
+          queue.uploads([parent.path], c, ''),
+          throwsA(isA<EngineError>()),
+        );
+      }
+      final nested = await queue.uploads([tree.path], c, 'album/subdir');
+      expect(() => queue.enqueue(nested), throwsA(isA<EngineError>()));
+      engine.disconnected.add(c.id);
+      expect(() => queue.enqueue(uploads), throwsA(isA<EngineError>()));
+      expect(vault.loadJobs(), isEmpty);
+    },
+    skip: Platform.isWindows,
+  ); // Windows mounts are drive letters.
+
   test('Duplicate destinations fail as a batch and pause persists', () {
     final queue = Transfers(engine, vault, [c], () {});
     final item = TransferRequest(null, 'a', c, 'A');
@@ -103,92 +132,86 @@ void main() {
     final queue = Transfers(engine, vault, [c], () {});
     expect(queue.jobs.map((j) => j['state']), ['Copying', 'Interrupted']);
   });
-  test(
-    'Real queue retains a running job on relaunch and checks copy collisions',
-    () async {
-      final bucket = await Directory('${folder.path}/root/bucket')
-          .create(recursive: true);
-      final server = await Process.start('rclone', [
-        'serve',
-        's3',
-        bucket.parent.path,
-        '--config=',
-        '--addr',
-        '127.0.0.1:0',
-        '--auth-key',
-        'example,example-secret',
-      ]);
-      try {
-        final line = await server.stderr
-            .transform(const SystemEncoding().decoder)
-            .firstWhere((s) => s.contains('127.0.0.1'))
-            .timeout(const Duration(seconds: 5));
-        c = Connection(
-          id: newId(),
-          provider: Provider.s3,
-          name: 'Local',
-          host: RegExp(r'http://127\.0\.0\.1:\d+').firstMatch(line)!.group(0)!,
-          bucket: 'bucket',
-          access: 'example',
-          secret: 'example-secret',
-          region: 'us-east-1',
-        );
-        // Flutter tests run outside the .app. Use the same fixture executable
-        // as the local S3 server while keeping Store runtime lookup bundle-only.
-        await engine.start(executable: 'rclone');
-        final input = File('${folder.path}/doc.txt')
-          ..writeAsStringSync('version one');
-        final copy = TransferRequest(null, input.path, c, 'doc.txt');
-        var queue = Transfers(engine, vault, [c], () {});
-        Future<String> finish() async {
-          for (var i = 0; i < 120; i++) {
-            await queue.tick();
-            final job = queue.jobs.first;
-            if (!queue.active(job)) return job['state'];
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-          }
-          throw StateError('Transfer stalled');
+  test('Real queue retains a running job on relaunch and checks copy collisions', () async {
+    final bucket = await Directory('${folder.path}/root/bucket')
+        .create(recursive: true);
+    final server = await Process.start('rclone', [
+      'serve',
+      's3',
+      bucket.parent.path,
+      '--config=',
+      '--addr',
+      '127.0.0.1:0',
+      '--auth-key',
+      'example,example-secret',
+    ]);
+    try {
+      final line = await server.stderr
+          .transform(const SystemEncoding().decoder)
+          .firstWhere((s) => s.contains('127.0.0.1'))
+          .timeout(const Duration(seconds: 5));
+      c = Connection(
+        id: newId(),
+        provider: Provider.s3,
+        name: 'Local',
+        host: RegExp(r'http://127\.0\.0\.1:\d+').firstMatch(line)!.group(0)!,
+        bucket: 'bucket',
+        access: 'example',
+        secret: 'example-secret',
+        region: 'us-east-1',
+      );
+      // Flutter tests run outside the .app. Use the same fixture executable
+      // as the local S3 server while keeping Store runtime lookup bundle-only.
+      await engine.start(executable: 'rclone');
+      final input = File('${folder.path}/doc.txt')
+        ..writeAsStringSync('version one');
+      final copy = TransferRequest(null, input.path, c, 'doc.txt');
+      var queue = Transfers(engine, vault, [c], () {});
+      Future<String> finish() async {
+        for (var i = 0; i < 120; i++) {
+          await queue.tick();
+          final job = queue.jobs.first;
+          if (!queue.active(job)) return job['state'];
+          await Future<void>.delayed(const Duration(milliseconds: 50));
         }
-
-        queue.enqueue([copy]);
-        expect(await finish(), 'Complete');
-        final actual = File('${bucket.path}/doc.txt');
-        expect(actual.readAsStringSync(), 'version one');
-        input.writeAsStringSync('a longer version two');
-        queue.enqueue([copy]);
-        expect(await finish(), 'Failed');
-        expect(actual.readAsStringSync(), 'version one');
-        queue.configure(conflicts: Collision.skip);
-        queue.enqueue([copy]);
-        expect(await finish(), 'Complete');
-        expect(actual.readAsStringSync(), 'version one');
-        queue.configure(conflicts: Collision.replace);
-        queue.enqueue([copy]);
-        expect(await finish(), 'Complete');
-        expect(actual.readAsStringSync(), 'a longer version two');
-        final other = TransferRequest(c, 'doc.txt', c, 'copy.txt');
-        queue.enqueue([other]);
-        final job = queue.jobs.first;
-        job.addAll({
-          'job': await engine.transfer(c, 'doc.txt', c, 'copy.txt'),
-          'execution': engine.execution,
-          'state': 'Copying',
-        });
-        vault.updateJobs([job]);
-        final replacement = Engine(folder);
-        await replacement.start(previous: engine.recoveryRecord, drives: [c]);
-        engine = replacement;
-        queue = Transfers(engine, vault, [c], () {});
-        expect(await finish(), 'Complete');
-        queue.enqueue([
-          TransferRequest(c, 'doc.txt', c, 'copy.txt', move: true),
-        ]);
-        expect(await finish(), 'Failed');
-        expect(actual.existsSync(), true);
-      } finally {
-        server.kill();
+        throw StateError('Transfer stalled');
       }
-    },
-    skip: Platform.environment['R2DRIVE_TEST_ENGINE'] != '1',
-  );
+
+      queue.enqueue([copy]);
+      expect(await finish(), 'Complete');
+      final actual = File('${bucket.path}/doc.txt');
+      expect(actual.readAsStringSync(), 'version one');
+      input.writeAsStringSync('a longer version two');
+      queue.enqueue([copy]);
+      expect(await finish(), 'Failed');
+      expect(actual.readAsStringSync(), 'version one');
+      queue.configure(conflicts: Collision.skip);
+      queue.enqueue([copy]);
+      expect(await finish(), 'Complete');
+      expect(actual.readAsStringSync(), 'version one');
+      queue.configure(conflicts: Collision.replace);
+      queue.enqueue([copy]);
+      expect(await finish(), 'Complete');
+      expect(actual.readAsStringSync(), 'a longer version two');
+      final other = TransferRequest(c, 'doc.txt', c, 'copy.txt');
+      queue.enqueue([other]);
+      final job = queue.jobs.first;
+      job.addAll({
+        'job': await engine.transfer(c, 'doc.txt', c, 'copy.txt'),
+        'execution': engine.execution,
+        'state': 'Copying',
+      });
+      vault.updateJobs([job]);
+      final replacement = Engine(folder);
+      await replacement.start(previous: engine.recoveryRecord, drives: [c]);
+      engine = replacement;
+      queue = Transfers(engine, vault, [c], () {});
+      expect(await finish(), 'Complete');
+      queue.enqueue([TransferRequest(c, 'doc.txt', c, 'copy.txt', move: true)]);
+      expect(await finish(), 'Failed');
+      expect(actual.existsSync(), true);
+    } finally {
+      server.kill();
+    }
+  }, skip: Platform.environment['R2DRIVE_TEST_ENGINE'] != '1');
 }

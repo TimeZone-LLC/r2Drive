@@ -78,13 +78,16 @@ extension _Workspace on _HomeState {
     if (!macStore && !offline(c))
       engine.mounts.containsKey(c.id) ? 'Eject' : 'Mount': () =>
           activateMount(c),
+    if (!c.sample && !(macStore && c.linked) && !changing.contains(c.id))
+      c.readOnly ? 'Enable writes' : 'Make read only': () => changeAccess(c),
     if (c.shareable) 'Share connection': () => share(c),
     if (c.sample)
       'Close sample drive': () => forget(c)
     else
       'Remove drive': () => forget(c),
   };
-  Widget driveRow(Connection c) {
+  Widget driveRow(Connection c) => dropZone(c, '', driveEntry(c));
+  Widget driveEntry(Connection c) {
     final mounted = engine.mounts.containsKey(c.id);
     final status = changing.contains(c.id)
         ? 'Updating…'
@@ -232,16 +235,24 @@ extension _Workspace on _HomeState {
                   section('Favorites'),
                   for (final b in bookmarks)
                     if (drives.any((d) => d.id == b.substring(0, 24)))
-                      smallAction(
-                        Icons.bookmark_outline,
-                        b.substring(25).isEmpty
-                            ? drives
-                                  .firstWhere((c) => c.id == b.substring(0, 24))
-                                  .name
-                            : b.substring(25),
-                        () => open(
-                          drives.firstWhere((c) => c.id == b.substring(0, 24)),
-                          b.substring(25),
+                      dropZone(
+                        drives.firstWhere((c) => c.id == b.substring(0, 24)),
+                        b.substring(25),
+                        smallAction(
+                          Icons.bookmark_outline,
+                          b.substring(25).isEmpty
+                              ? drives
+                                    .firstWhere(
+                                      (c) => c.id == b.substring(0, 24),
+                                    )
+                                    .name
+                              : b.substring(25),
+                          () => open(
+                            drives.firstWhere(
+                              (c) => c.id == b.substring(0, 24),
+                            ),
+                            b.substring(25),
+                          ),
                         ),
                       ),
                 ],

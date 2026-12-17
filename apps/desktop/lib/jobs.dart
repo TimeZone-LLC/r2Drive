@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:r2drive_core/r2drive_core.dart';
 
 import 'edition.dart';
@@ -135,6 +136,66 @@ class Transfers extends ChangeNotifier {
     _save(job);
   }
 
+  Future<List<TransferRequest>> uploads(
+    Iterable<String> paths,
+    Connection to,
+    String folder,
+  ) async {
+    engine.writable(to);
+    final batch = <TransferRequest>[];
+    final roots = <Connection, String>{};
+    for (final drive in connections) {
+      final point = engine.mounts[drive.id];
+      if (point != null) {
+        roots[drive] = await Directory(Platform.isWindows ? '$point/' : point)
+            .resolveSymbolicLinks();
+      }
+    }
+    for (final path in paths.toSet()) {
+      if (!p.isAbsolute(path) || p.rootPrefix(path) == path) {
+        throw EngineError('Drop a file or folder, not a whole drive.');
+      }
+      final type = await FileSystemEntity.type(path, followLinks: false);
+      if (type != FileSystemEntityType.file &&
+          type != FileSystemEntityType.directory) {
+        throw EngineError(
+          'Choose accessible files or folders without symbolic links.',
+        );
+      }
+      final target = child(relative(folder), p.basename(path));
+      final directory = type == FileSystemEntityType.directory;
+      final FileSystemEntity entity = directory ? Directory(path) : File(path);
+      final resolved = await entity.resolveSymbolicLinks();
+      Connection? from;
+      var source = path;
+      for (final entry in roots.entries) {
+        final drive = entry.key, root = entry.value;
+        if (p.equals(root, resolved) || p.isWithin(resolved, root)) {
+          throw EngineError(
+            'Do not upload a drive or a folder containing a mount.',
+          );
+        }
+        if (p.isWithin(root, resolved)) {
+          from = drive;
+          source = relative(
+            p.split(p.relative(resolved, from: root)).join('/'),
+          );
+          break;
+        }
+      }
+      batch.add(
+        TransferRequest(from, source, to, target, directory: directory),
+      );
+    }
+    if (batch.isEmpty) {
+      throw EngineError('Drop files or folders from your computer.');
+    }
+    return batch;
+  }
+
+  void validate(Iterable<TransferRequest> requests) =>
+      _checkPaths(requests.map((r) => r.record(collision)).toList());
+
   void enqueue(Iterable<TransferRequest> requests) {
     final records = requests.map((r) => r.record(collision)).toList();
     if (records.isEmpty) return;
@@ -155,6 +216,23 @@ class Transfers extends ChangeNotifier {
           ? 'local'
           : '${c.provider.name}/${c.host}/${c.port}/${c.bucket}';
       return '$root/$name'.replaceAll('\\', '/').toLowerCase();
+    }
+
+    for (final j in records) {
+      final source = roots[j['from']], dest = roots[j['to']];
+      if (dest != null) engine.writable(dest);
+      if (source != null) {
+        if (engine.disconnected.contains(source.id)) {
+          throw EngineError('Connect the source drive first.');
+        }
+        if (j['move'] == true) engine.writable(source);
+      }
+      if (source != null && dest != null) {
+        final a = path(source.id, j['source']), b = path(dest.id, j['target']);
+        if (a == b || b.startsWith('$a/')) {
+          throw EngineError('Choose a different folder outside the selection.');
+        }
+      }
     }
 
     // A parent folder and any child overlap. Read-only sources can be shared.
@@ -246,7 +324,9 @@ class Transfers extends ChangeNotifier {
           ? 'Canceled'
           : 'Failed';
       j['detail'] = state['success'] == true
-          ? null
+          ? engine.mounts.containsKey(j['to'])
+                ? 'Saved to volume. Check pending writes.'
+                : null
           : engine.failure('Transfer', state['error'] ?? '').message;
       _save(j);
       return true;

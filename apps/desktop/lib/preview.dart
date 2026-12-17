@@ -23,7 +23,7 @@ Future<Uint8List> chunk(
   int count,
 ) async {
   final r = await engine.call('operations/getfile', {
-    'fs': engine.fs(drive),
+    'fs': await engine.workspaceFs(drive),
     'remote': relative(path),
     'offset': offset,
     'count': count,
