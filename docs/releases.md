@@ -17,6 +17,21 @@
 
 Keep the checksum file beside the download. On macOS, run `shasum -a 256 r2Drive-macOS.zip`. On Windows, run `Get-FileHash -Algorithm SHA256 .\r2Drive-Windows.zip`. Compare the result to the matching line in `SHA256SUMS`. With the entire set on Linux, run `sha256sum -c SHA256SUMS`.
 
+### Local Mac signing
+
+For a Mac you develop on, sign in to Xcode with an account that can use Apple Development signing for your team. In the repository root, replace `YOURTEAMID` with the ten-character team ID and run
+
+```sh
+printf '%s\n' YOURTEAMID > .r2drive-macos-team
+tooling/package-macos.sh
+```
+
+This setting stays in your checkout and contains only a team ID. The environment variable `R2DRIVE_MAC_DEVELOPMENT_TEAM` overrides the file for a single build. With either setting, Xcode exports the direct release locally using automatic Apple Development signing. Xcode may contact Apple to provision signing assets. Packaging stops on signing failure. The Store archive and unconfigured CI builds are independent.
+
+Quit r2Drive safely before replacing the application. On the first launch after changing signers, macOS may ask you to authorize r2Drive to read the existing vault key. Check that the prompt identifies r2Drive, then choose **Always Allow** if you trust the new build. Keep using the same Apple identity and bundle ID for subsequent builds. Do not delete the Keychain item or grant access to all apps. Losing the key can make the saved vault unreadable.
+
+To check the installed app, run `codesign -d -r- /Applications/r2Drive.app`. An Apple Development build identifies the app by its bundle identifier and signing certificate. An ad hoc build lists hashes specific to that build. Local development packages are for testing. Public direct downloads still need Developer ID signing and notarization.
+
 ### Mac App Store preview
 
 Run `sh tooling/package-mac-store.sh` on macOS to create an ad hoc sandbox preview at `dist/apple/preview/r2Drive.app`. The Store edition uses `art.arcane.r2drive`, a separate vault key and bundled rclone. It disables Finder mounts, automounts and adoption of an existing local profile. The regular Mac package keeps those features. The script checks the app and helper entitlements, both CPU architectures, version and signatures. The preview stays out of the direct release workflow.

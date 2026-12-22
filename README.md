@@ -31,7 +31,7 @@ tooling/package-macos.sh
 open dist/r2Drive.app
 ```
 
-The wrapper selects Xcode for the current command, including the sodium build hook. The package is locally ad-hoc signed. Rebuilding can trigger a Keychain prompt. Public distribution needs a stable signing identity and notarization.
+The wrapper selects Xcode for the current command, including the sodium build hook. The default ad hoc signature changes with the build and can trigger another Keychain prompt. For repeated local use, [configure Apple Development signing](docs/releases.md#local-mac-signing) before packaging. Public distribution requires separate Developer ID signing and notarization.
 
 The default mount uses macOS WebDAV and an authenticated rclone server bound to 127.0.0.1 with a per-mount password. Use **Open volume** in the app to locate it. macOS may create AppleDouble files such as `._photo.jpg` in the remote bucket. For FUSE, install [macFUSE](https://macfuse.io/) separately and turn off **Use built-in WebDAV**. FSKit requires macOS 15.4 or later. macFUSE has closed-source components. The WebDAV path avoids that dependency.
 

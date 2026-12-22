@@ -11,3 +11,4 @@ dist/
 apps/web/web/cloud.js
 __pycache__/
 .r2cache/
+/.r2drive-macos-team
